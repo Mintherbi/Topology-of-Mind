@@ -18,6 +18,42 @@ import type {
 
 const MAX_TOPOLOGY_POINTS = 900;
 const MAX_TOPOLOGY_TRAJECTORY = 900;
+const ABSOLUTE_URL_PATTERN = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
+
+export function getPublicAssetUrl(path: string | null | undefined): string | null {
+  const normalizedPath = path?.trim().replaceAll('\\', '/');
+  if (!normalizedPath) return null;
+  if (ABSOLUTE_URL_PATTERN.test(normalizedPath)) return normalizedPath;
+
+  const relativePath = normalizedPath.replace(/^\/+/, '');
+  const basePath = import.meta.env.BASE_URL || '/';
+  if (typeof window === 'undefined') {
+    return `${basePath.endsWith('/') ? basePath : `${basePath}/`}${relativePath}`;
+  }
+
+  return new URL(relativePath, new URL(basePath, window.location.href)).toString();
+}
+
+export function getPublicAssetUrlMap(paths: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(paths).map(([key, value]) => [key, getPublicAssetUrl(value) ?? value]));
+}
+
+function isLoopbackHost(hostname: string): boolean {
+  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '0.0.0.0' || hostname === '[::1]';
+}
+
+function isLoopbackUrl(url: string): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return isLoopbackHost(new URL(url, window.location.origin).hostname);
+  } catch {
+    return false;
+  }
+}
+
+function isRunningOnLoopback(): boolean {
+  return typeof window !== 'undefined' && isLoopbackHost(window.location.hostname);
+}
 
 async function fetchJson<T>(path: string): Promise<T | null> {
   try {
@@ -62,19 +98,19 @@ function compactTopologyPayload(topology: TopologyRegion[] | null): TopologyRegi
 
 export async function loadSiteData(): Promise<SiteData> {
   const [manifest, regions, encoding, pointClouds, units, probeTracks, stimuli, unitSignalTraces, topology, decoding, decodingModel, encodingPredictions, encodingCustomPredictions] = await Promise.all([
-    fetchJson<SiteManifest>('/data/site_manifest.json'),
-    fetchJson<RegionSummary[]>('/data/region_summary.json'),
-    fetchJson<EncodingMetric[]>('/data/encoding_summary.json'),
-    fetchJson<HomePointCloud[]>('/data/home_point_clouds.json'),
-    fetchJson<BrainUnit[]>('/data/brain_units.json'),
-    fetchJson<ProbeTrack[]>('/data/probe_tracks.json'),
-    fetchJson<StimulusCondition[]>('/data/stimuli.json'),
-    fetchJson<UnitSignalTrace[]>('/data/unit_signal_traces.json'),
-    fetchJson<TopologyRegion[]>('/data/topology_samples.json'),
-    fetchJson<DecodingRegionSchema[]>('/data/decoding_schema.json'),
-    fetchJson<DecodingModelMetadata>('/data/decoding_model.json'),
-    fetchJson<EncodingPredictionSample[]>('/data/encoding_predictions.json'),
-    fetchJson<EncodingCustomPrediction[]>('/data/encoding_custom_predictions.json')
+    fetchJson<SiteManifest>(getPublicAssetUrl('/data/site_manifest.json') ?? '/data/site_manifest.json'),
+    fetchJson<RegionSummary[]>(getPublicAssetUrl('/data/region_summary.json') ?? '/data/region_summary.json'),
+    fetchJson<EncodingMetric[]>(getPublicAssetUrl('/data/encoding_summary.json') ?? '/data/encoding_summary.json'),
+    fetchJson<HomePointCloud[]>(getPublicAssetUrl('/data/home_point_clouds.json') ?? '/data/home_point_clouds.json'),
+    fetchJson<BrainUnit[]>(getPublicAssetUrl('/data/brain_units.json') ?? '/data/brain_units.json'),
+    fetchJson<ProbeTrack[]>(getPublicAssetUrl('/data/probe_tracks.json') ?? '/data/probe_tracks.json'),
+    fetchJson<StimulusCondition[]>(getPublicAssetUrl('/data/stimuli.json') ?? '/data/stimuli.json'),
+    fetchJson<UnitSignalTrace[]>(getPublicAssetUrl('/data/unit_signal_traces.json') ?? '/data/unit_signal_traces.json'),
+    fetchJson<TopologyRegion[]>(getPublicAssetUrl('/data/topology_samples.json') ?? '/data/topology_samples.json'),
+    fetchJson<DecodingRegionSchema[]>(getPublicAssetUrl('/data/decoding_schema.json') ?? '/data/decoding_schema.json'),
+    fetchJson<DecodingModelMetadata>(getPublicAssetUrl('/data/decoding_model.json') ?? '/data/decoding_model.json'),
+    fetchJson<EncodingPredictionSample[]>(getPublicAssetUrl('/data/encoding_predictions.json') ?? '/data/encoding_predictions.json'),
+    fetchJson<EncodingCustomPrediction[]>(getPublicAssetUrl('/data/encoding_custom_predictions.json') ?? '/data/encoding_custom_predictions.json')
   ]);
 
   return {
@@ -96,7 +132,14 @@ export async function loadSiteData(): Promise<SiteData> {
 
 export function getApiBaseUrl(manifest: SiteManifest | null): string | null {
   const fromEnv = import.meta.env.VITE_TOPOLOGY_API_BASE_URL as string | undefined;
-  if (fromEnv && fromEnv.trim()) return fromEnv.trim().replace(/\/$/, '');
-  if (import.meta.env.DEV) return 'http://127.0.0.1:8000';
-  return manifest?.api.baseUrl ?? null;
+  const candidate = fromEnv && fromEnv.trim()
+    ? fromEnv.trim()
+    : import.meta.env.DEV
+      ? 'http://127.0.0.1:8000'
+      : manifest?.api.baseUrl;
+  if (!candidate) return null;
+
+  const normalized = candidate.replace(/\/$/, '');
+  if (!import.meta.env.DEV && !isRunningOnLoopback() && isLoopbackUrl(normalized)) return null;
+  return normalized;
 }

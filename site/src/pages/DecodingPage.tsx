@@ -1,7 +1,8 @@
 import { MousePointer2, Play, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { TopologyStatePlot } from '../components/Charts';
-import { getApiBaseUrl } from '../dataClient';
+import { generateClientDecoding } from '../clientInference';
+import { getApiBaseUrl, getPublicAssetUrl } from '../dataClient';
 import { REGION_COLORS } from '../fallbackData';
 import type {
   DecodingConditionDimension,
@@ -97,7 +98,7 @@ export default function DecodingPage({ data }: DecodingPageProps) {
   const artifacts = model?.artifacts ?? [];
   const isStage10b = model?.stage?.includes('10b') ?? false;
   const displayStageName = isStage10b ? 'Stage 10b latent diffusion' : 'Stage 10a cVAE';
-  const missingApiSetupMessage = 'Live API URL missing. Create site/.env with VITE_TOPOLOGY_API_BASE_URL and restart Vite.';
+  const generationModeLabel = apiBaseUrl ? `API ${apiBaseUrl}` : 'Browser compute';
 
   const defaultArtifact = useMemo(() => {
     return (
@@ -106,7 +107,7 @@ export default function DecodingPage({ data }: DecodingPageProps) {
       artifacts[0]
     );
   }, [artifacts]);
-  const previewUrl = liveImage?.imageDataUrl ?? defaultArtifact?.url ?? null;
+  const previewUrl = liveImage?.imageDataUrl ?? getPublicAssetUrl(defaultArtifact?.url ?? defaultArtifact?.publicPath) ?? null;
 
   useEffect(() => {
     if (!groups.some((group) => group.region === selectedRegion)) {
@@ -158,10 +159,16 @@ export default function DecodingPage({ data }: DecodingPageProps) {
   };
 
   const handleGenerate = async () => {
-    if (!apiBaseUrl) return;
     setIsGenerating(true);
     setGenerationError(null);
     try {
+      if (!apiBaseUrl) {
+        const result = await generateClientDecoding({ coordinates: fullCoordinateValues, seed: generationSeed, model });
+        setLiveImage(result);
+        setGenerationSeed((seed) => seed + 1);
+        return;
+      }
+
       const response = await fetch(`${apiBaseUrl}/api/decoding`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -181,6 +188,17 @@ export default function DecodingPage({ data }: DecodingPageProps) {
       setLiveImage(result);
       setGenerationSeed((seed) => seed + 1);
     } catch (error) {
+      if (error instanceof TypeError && apiBaseUrl) {
+        try {
+          const result = await generateClientDecoding({ coordinates: fullCoordinateValues, seed: generationSeed, model });
+          setLiveImage(result);
+          setGenerationSeed((seed) => seed + 1);
+          return;
+        } catch (fallbackError) {
+          setGenerationError(fallbackError instanceof Error ? fallbackError.message : 'Browser generation failed.');
+          return;
+        }
+      }
       setGenerationError(error instanceof Error ? error.message : 'Generation failed.');
     } finally {
       setIsGenerating(false);
@@ -228,7 +246,7 @@ export default function DecodingPage({ data }: DecodingPageProps) {
             ))}
           </div>
           <div className="generated-controls decoding-live-controls decoding-control-actions">
-            <button className="primary-action" onClick={handleGenerate} disabled={!apiBaseUrl || isGenerating} title={!apiBaseUrl ? missingApiSetupMessage : undefined}>
+            <button className="primary-action" onClick={handleGenerate} disabled={isGenerating}>
               <Play size={17} />
               <span>{isGenerating ? 'Generating' : 'Generate'}</span>
             </button>
@@ -236,12 +254,7 @@ export default function DecodingPage({ data }: DecodingPageProps) {
               <RotateCcw size={17} />
               <span>Reset</span>
             </button>
-            <span>{apiBaseUrl ? `API ${apiBaseUrl}` : 'Live API URL missing'}</span>
-            {!apiBaseUrl ? (
-              <span className="decoding-inline-error" role="status">
-                {missingApiSetupMessage}
-              </span>
-            ) : null}
+            <span>{generationModeLabel}</span>
             {generationError ? (
               <span className="decoding-inline-error" role="alert">
                 {generationError}

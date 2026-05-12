@@ -36,6 +36,8 @@ models/**/*.png
 models/**/*.pdf
 models/**/*.svg
 stimulus_frames/
+!site/public/stimulus_frames/
+!site/public/stimulus_frames/**
 
 # Outputs (can be regenerated)
 outputs/figures/*.png

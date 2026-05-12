@@ -13,6 +13,14 @@ npm run dev
 
 The dev server prints a local URL, usually `http://127.0.0.1:5173/`.
 
+## Static Deployment
+
+The production build uses relative asset paths so it can be hosted at a domain root or a repository subpath such as GitHub Pages. Include the generated public assets when deploying, especially `site/public/stimulus_frames/`, because Dataset and Encoding previews read those PNGs directly from the static site.
+
+Encoding uploads and Decoding generation now have browser-side fallbacks for static hosts such as GitHub Pages. If no public API is configured, the Encoding tab extracts image features in the visitor's browser and projects them into the exported coordinate distributions, while the Decoding tab generates a deterministic 224px PNG from the 16D condition vector on the client.
+
+To use the trained PyTorch Stage 09 and Stage 10 checkpoints instead of the browser estimator/procedural generator, set `VITE_TOPOLOGY_API_BASE_URL` to a public HTTPS API origin with CORS enabled before running `npm run build`. A true static-only trained model path would require exporting the `.pt` checkpoints to a browser runtime such as ONNX Runtime Web, TensorFlow.js, or WebGPU-compatible weights.
+
 To connect the optional live inference API, create `site/.env`:
 
 ```powershell

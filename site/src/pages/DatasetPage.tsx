@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'r
 import { Filter, Play, SlidersHorizontal } from 'lucide-react';
 import BrainScene from '../components/BrainScene';
 import DatasetSignalTimeline from '../components/DatasetSignalTimeline';
+import { getPublicAssetUrl, getPublicAssetUrlMap } from '../dataClient';
 import { REGION_COLORS } from '../fallbackData';
 import type { RenderQuality, SiteData, StimulusCondition, UnitSignalTrace } from '../types';
 
@@ -89,7 +90,7 @@ function SelectedStimulusPreview({ stimulus }: { stimulus?: StimulusCondition })
     return <div className="selected-stimulus-preview empty" aria-label="No stimulus selected" />;
   }
 
-  const imageUrl = stimulus.imageUrl && !imageFailed ? stimulus.imageUrl : null;
+  const imageUrl = !imageFailed ? getPublicAssetUrl(stimulus.imageUrl ?? stimulus.sourcePath) : null;
 
   return (
     <div className="selected-stimulus-preview">
@@ -285,7 +286,8 @@ export default function DatasetPage({ data }: DatasetPageProps) {
   ]
     .filter(Boolean)
     .join(' / ');
-  const brainModelUrl = data.manifest?.dataset?.brainModel?.publicPath ?? data.manifest?.assets.brainModel ?? '/models/allen_ccf/grey_8.obj';
+  const brainModelUrl = getPublicAssetUrl(data.manifest?.dataset?.brainModel?.publicPath ?? data.manifest?.assets.brainModel ?? '/models/allen_ccf/grey_8.obj');
+  const regionModelUrls = useMemo(() => getPublicAssetUrlMap(ALLEN_REGION_MODEL_URLS), []);
 
   return (
     <section className="dataset-page">
@@ -300,7 +302,7 @@ export default function DatasetPage({ data }: DatasetPageProps) {
             renderLimit={brainRenderLimit}
             highlightedUnitIds={highlightedSignalUnitIds}
             brainModelUrl={brainModelUrl}
-            regionModelUrls={ALLEN_REGION_MODEL_URLS}
+            regionModelUrls={regionModelUrls}
             sceneScale={1.95}
             sceneOffsetY={0.08}
             focusOnUnitCluster

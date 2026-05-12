@@ -2,7 +2,8 @@ import { ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from '
 import { Camera, ImagePlus, Play, Square, Video } from 'lucide-react';
 import BrainScene from '../components/BrainScene';
 import TopologyMorphScene from '../components/TopologyMorphScene';
-import { getApiBaseUrl } from '../dataClient';
+import { runClientEncoding } from '../clientInference';
+import { getApiBaseUrl, getPublicAssetUrl, getPublicAssetUrlMap } from '../dataClient';
 import { REGION_COLORS } from '../fallbackData';
 import type { EncodingCustomPrediction, EncodingInferenceResponse, EncodingMetric, EncodingPredictionSample, Point3D, SiteData, TopologyFrame, TopologyRegion } from '../types';
 import { buildTopologyStepLayouts, type StepLayout } from '../utils/topologyLayouts';
@@ -389,10 +390,12 @@ export default function EncodingPage({ data }: EncodingPageProps) {
   const activeCustomPredictions = livePredictions?.length ? livePredictions : data.encodingCustomPredictions;
   const selectedCustomPrediction = getCustomPrediction(activeCustomPredictions, activeRegion);
   const selectedSample = samplesByRegion.get(activeRegion)?.[0];
-  const previewImageUrl = previewUrl ?? selectedCustomPrediction?.imageUrl ?? selectedSample?.imageUrl ?? null;
+  const staticPreviewImageUrl = getPublicAssetUrl(selectedCustomPrediction?.imageUrl ?? selectedCustomPrediction?.publicImagePath ?? selectedSample?.imageUrl ?? selectedSample?.publicImagePath);
+  const previewImageUrl = previewUrl ?? staticPreviewImageUrl;
   const sampleDisplayName = displayImageLabel(selectedSample?.stimulusName, 'demo stimulus');
   const displayFileName = fileName ? displayImageLabel(fileName, 'uploaded image') : sampleDisplayName !== 'n/a' ? sampleDisplayName : displayImageLabel(selectedCustomPrediction?.imageName, 'demo stimulus');
-  const brainModelUrl = data.manifest?.dataset?.brainModel?.publicPath ?? data.manifest?.assets.brainModel ?? '/models/allen_ccf/grey_8.obj';
+  const brainModelUrl = getPublicAssetUrl(data.manifest?.dataset?.brainModel?.publicPath ?? data.manifest?.assets.brainModel ?? '/models/allen_ccf/grey_8.obj');
+  const regionModelUrls = useMemo(() => getPublicAssetUrlMap(ALLEN_REGION_MODEL_URLS), []);
   const stimulusKey = inputMode === 'webcam'
     ? `webcam-live:${activeRegion}`
     : `${formatLabel(displayFileName)}:${activeRegion}:${selectedSample?.id ?? selectedCustomPrediction?.id ?? 'encoding'}`;
@@ -437,11 +440,29 @@ export default function EncodingPage({ data }: EncodingPageProps) {
     [data.topology]
   );
 
-  const runLiveEncoding = useCallback(async ({ imageDataUrl, imageName }: LiveEncodingSource): Promise<LiveEncodingResult> => {
-    if (!apiBaseUrl) {
-      const message = 'Live encoding API is not configured.';
+  const runBrowserEncoding = useCallback(async ({ imageDataUrl, imageName }: LiveEncodingSource): Promise<LiveEncodingResult> => {
+    setIsPredicting(true);
+    setPredictionError(null);
+    try {
+      const result = await runClientEncoding({ imageDataUrl, imageName, data });
+      setLivePredictions(result.predictions);
+      setLivePredictionMeta(result);
+      if (result.predictions.length > 0 && !result.predictions.some((prediction) => String(prediction.region) === activeRegion)) {
+        setSelectedRegion(String(result.predictions[0].region));
+      }
+      return { ok: true };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Browser encoding failed.';
       setPredictionError(message);
       return { ok: false, message };
+    } finally {
+      setIsPredicting(false);
+    }
+  }, [activeRegion, data]);
+
+  const runLiveEncoding = useCallback(async ({ imageDataUrl, imageName }: LiveEncodingSource): Promise<LiveEncodingResult> => {
+    if (!apiBaseUrl) {
+      return runBrowserEncoding({ imageDataUrl, imageName });
     }
     setIsPredicting(true);
     setPredictionError(null);
@@ -469,13 +490,20 @@ export default function EncodingPage({ data }: EncodingPageProps) {
       }
       return { ok: true };
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Encoding failed.';
+      if (error instanceof TypeError) {
+        return runBrowserEncoding({ imageDataUrl, imageName });
+      }
+      const message = error instanceof TypeError && apiBaseUrl
+        ? `Could not reach live encoding API at ${apiBaseUrl}. Check that it is public, HTTPS, and allows this site with CORS.`
+        : error instanceof Error
+          ? error.message
+          : 'Encoding failed.';
       setPredictionError(message);
       return { ok: false, message };
     } finally {
       setIsPredicting(false);
     }
-  }, [activeRegion, apiBaseUrl]);
+  }, [activeRegion, apiBaseUrl, runBrowserEncoding]);
 
   const handleFile = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -717,7 +745,7 @@ export default function EncodingPage({ data }: EncodingPageProps) {
             stimulusKey={stimulusKey}
             renderQuality="balanced"
             brainModelUrl={brainModelUrl}
-            regionModelUrls={ALLEN_REGION_MODEL_URLS}
+            regionModelUrls={regionModelUrls}
             regionActivity={regionActivity}
             sceneScale={1.5}
             sceneOffsetY={0.28}
