@@ -1,0 +1,156 @@
+[
+  {
+    "region": "VISpm",
+    "policy": "circular",
+    "dimensions": [
+      {
+        "id": "sin_theta",
+        "label": "sin theta",
+        "min": -1,
+        "max": 1,
+        "defaultValue": 0.35
+      },
+      {
+        "id": "cos_theta",
+        "label": "cos theta",
+        "min": -1,
+        "max": 1,
+        "defaultValue": 0
+      }
+    ]
+  },
+  {
+    "region": "VISrl",
+    "policy": "circular",
+    "dimensions": [
+      {
+        "id": "sin_theta",
+        "label": "sin theta",
+        "min": -1,
+        "max": 1,
+        "defaultValue": 0.35
+      },
+      {
+        "id": "cos_theta",
+        "label": "cos theta",
+        "min": -1,
+        "max": 1,
+        "defaultValue": 0
+      }
+    ]
+  },
+  {
+    "region": "CA1",
+    "policy": "transition_diffusion_2d",
+    "dimensions": [
+      {
+        "id": "diffusion_coord_1",
+        "label": "diffusion coord 1",
+        "min": -2,
+        "max": 2,
+        "defaultValue": 0.35
+      },
+      {
+        "id": "diffusion_coord_2",
+        "label": "diffusion coord 2",
+        "min": -2,
+        "max": 2,
+        "defaultValue": 0
+      }
+    ]
+  },
+  {
+    "region": "DG",
+    "policy": "density_diffusion_1d",
+    "dimensions": [
+      {
+        "id": "diffusion_coord_1",
+        "label": "diffusion coord 1",
+        "min": -2,
+        "max": 2,
+        "defaultValue": 0.35
+      }
+    ]
+  },
+  {
+    "region": "VISp",
+    "policy": "pc",
+    "dimensions": [
+      {
+        "id": "pc1",
+        "label": "pc1",
+        "min": -2,
+        "max": 2,
+        "defaultValue": 0.35
+      },
+      {
+        "id": "pc2",
+        "label": "pc2",
+        "min": -2,
+        "max": 2,
+        "defaultValue": 0
+      },
+      {
+        "id": "pc3",
+        "label": "pc3",
+        "min": -2,
+        "max": 2,
+        "defaultValue": 0
+      }
+    ]
+  },
+  {
+    "region": "VISl",
+    "policy": "pc",
+    "dimensions": [
+      {
+        "id": "pc1",
+        "label": "pc1",
+        "min": -2,
+        "max": 2,
+        "defaultValue": 0.35
+      },
+      {
+        "id": "pc2",
+        "label": "pc2",
+        "min": -2,
+        "max": 2,
+        "defaultValue": 0
+      },
+      {
+        "id": "pc3",
+        "label": "pc3",
+        "min": -2,
+        "max": 2,
+        "defaultValue": 0
+      }
+    ]
+  },
+  {
+    "region": "VISam",
+    "policy": "pc",
+    "dimensions": [
+      {
+        "id": "pc1",
+        "label": "pc1",
+        "min": -2,
+        "max": 2,
+        "defaultValue": 0.35
+      },
+      {
+        "id": "pc2",
+        "label": "pc2",
+        "min": -2,
+        "max": 2,
+        "defaultValue": 0
+      },
+      {
+        "id": "pc3",
+        "label": "pc3",
+        "min": -2,
+        "max": 2,
+        "defaultValue": 0
+      }
+    ]
+  }
+]

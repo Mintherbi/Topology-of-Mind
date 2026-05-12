@@ -1,0 +1,177 @@
+[
+  {
+    "id": "stage09_frozen_cnn:prediction_frame_000000:0",
+    "source": "stage09_frozen_cnn",
+    "sourceLabel": "Stage 09 frozen CNN baseline",
+    "imageName": "frame_000000.png",
+    "imagePath": "stimulus_frames/natural_movie_one/frame_000000.png",
+    "imageUrl": "/stimulus_frames/natural_movie_one/frame_000000.png",
+    "publicImagePath": "stimulus_frames/natural_movie_one/frame_000000.png",
+    "region": "VISam",
+    "policy": "pc",
+    "reliability": "recommended",
+    "validationMeanR2": 0.1707358360430052,
+    "validationMeanPearson": 0.4123983780543009,
+    "coordinates": [
+      {
+        "id": "pc1",
+        "label": "pc1",
+        "value": 0.5877618789672852
+      },
+      {
+        "id": "pc2",
+        "label": "pc2",
+        "value": -0.2510976493358612
+      },
+      {
+        "id": "pc3",
+        "label": "pc3",
+        "value": 0.3648349344730377
+      }
+    ],
+    "circular": {
+      "thetaRad": null,
+      "thetaDeg": null,
+      "thetaNorm": null,
+      "radius": null
+    }
+  },
+  {
+    "id": "stage09_frozen_cnn:prediction_frame_000000:1",
+    "source": "stage09_frozen_cnn",
+    "sourceLabel": "Stage 09 frozen CNN baseline",
+    "imageName": "frame_000000.png",
+    "imagePath": "stimulus_frames/natural_movie_one/frame_000000.png",
+    "imageUrl": "/stimulus_frames/natural_movie_one/frame_000000.png",
+    "publicImagePath": "stimulus_frames/natural_movie_one/frame_000000.png",
+    "region": "VISl",
+    "policy": "pc",
+    "reliability": "recommended",
+    "validationMeanR2": 0.1639361957380237,
+    "validationMeanPearson": 0.4054823219776153,
+    "coordinates": [
+      {
+        "id": "pc1",
+        "label": "pc1",
+        "value": 1.8465362787246704
+      },
+      {
+        "id": "pc2",
+        "label": "pc2",
+        "value": 1.7520809173583984
+      },
+      {
+        "id": "pc3",
+        "label": "pc3",
+        "value": 1.198872208595276
+      }
+    ],
+    "circular": {
+      "thetaRad": null,
+      "thetaDeg": null,
+      "thetaNorm": null,
+      "radius": null
+    }
+  },
+  {
+    "id": "stage09_frozen_cnn:prediction_frame_000000:2",
+    "source": "stage09_frozen_cnn",
+    "sourceLabel": "Stage 09 frozen CNN baseline",
+    "imageName": "frame_000000.png",
+    "imagePath": "stimulus_frames/natural_movie_one/frame_000000.png",
+    "imageUrl": "/stimulus_frames/natural_movie_one/frame_000000.png",
+    "publicImagePath": "stimulus_frames/natural_movie_one/frame_000000.png",
+    "region": "VISrl",
+    "policy": "circular",
+    "reliability": "recommended",
+    "validationMeanR2": 0.1494309296602881,
+    "validationMeanPearson": 0.3838350772857666,
+    "coordinates": [
+      {
+        "id": "sin_theta",
+        "label": "sin theta",
+        "value": 0.4635273218154907
+      },
+      {
+        "id": "cos_theta",
+        "label": "cos theta",
+        "value": 0.5381469130516052
+      }
+    ],
+    "circular": {
+      "thetaRad": 0.7110406397731911,
+      "thetaDeg": 40.73962772128575,
+      "thetaNorm": 0.113165632559127,
+      "radius": 0.7102532492684658
+    }
+  },
+  {
+    "id": "stage09_frozen_cnn:prediction_frame_000000:3",
+    "source": "stage09_frozen_cnn",
+    "sourceLabel": "Stage 09 frozen CNN baseline",
+    "imageName": "frame_000000.png",
+    "imagePath": "stimulus_frames/natural_movie_one/frame_000000.png",
+    "imageUrl": "/stimulus_frames/natural_movie_one/frame_000000.png",
+    "publicImagePath": "stimulus_frames/natural_movie_one/frame_000000.png",
+    "region": "VISp",
+    "policy": "pc",
+    "reliability": "recommended",
+    "validationMeanR2": 0.1493190462450511,
+    "validationMeanPearson": 0.3869353036085765,
+    "coordinates": [
+      {
+        "id": "pc1",
+        "label": "pc1",
+        "value": 1.3579695224761963
+      },
+      {
+        "id": "pc2",
+        "label": "pc2",
+        "value": -1.402557373046875
+      },
+      {
+        "id": "pc3",
+        "label": "pc3",
+        "value": 0.8674657344818115
+      }
+    ],
+    "circular": {
+      "thetaRad": null,
+      "thetaDeg": null,
+      "thetaNorm": null,
+      "radius": null
+    }
+  },
+  {
+    "id": "stage09_frozen_cnn:prediction_frame_000000:4",
+    "source": "stage09_frozen_cnn",
+    "sourceLabel": "Stage 09 frozen CNN baseline",
+    "imageName": "frame_000000.png",
+    "imagePath": "stimulus_frames/natural_movie_one/frame_000000.png",
+    "imageUrl": "/stimulus_frames/natural_movie_one/frame_000000.png",
+    "publicImagePath": "stimulus_frames/natural_movie_one/frame_000000.png",
+    "region": "VISpm",
+    "policy": "circular",
+    "reliability": "recommended",
+    "validationMeanR2": 0.1269946903491808,
+    "validationMeanPearson": 0.3574962317943573,
+    "coordinates": [
+      {
+        "id": "sin_theta",
+        "label": "sin theta",
+        "value": 0.4072206616401672
+      },
+      {
+        "id": "cos_theta",
+        "label": "cos theta",
+        "value": -0.0292125903069973
+      }
+    ],
+    "circular": {
+      "thetaRad": 1.642410163329498,
+      "thetaDeg": 94.10317058817245,
+      "thetaNorm": 0.2613976960782567,
+      "radius": 0.4082671217464125
+    }
+  }
+]

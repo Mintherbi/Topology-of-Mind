@@ -1,0 +1,31 @@
+{
+  "session_id": 779839471,
+  "mouse_id": 760960653,
+  "primary_regions": [
+    "VISp",
+    "CA1"
+  ],
+  "all_target_regions": [
+    "VISp",
+    "CA1",
+    "DG",
+    "VISl",
+    "VISam",
+    "VISpm",
+    "VISal",
+    "VISrl",
+    "VISpor"
+  ],
+  "visp_units": 126,
+  "ca1_units": 127,
+  "regions_present": [
+    "VISp",
+    "CA1",
+    "DG",
+    "VISam",
+    "VISpm",
+    "VISrl"
+  ],
+  "total_target_units": 477,
+  "selection_date": "2026-04-06"
+}

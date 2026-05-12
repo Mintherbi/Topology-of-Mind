@@ -1,0 +1,102 @@
+[
+  {
+    "region": "VISpm",
+    "policy": "circular",
+    "targetCols": [
+      "sin_theta",
+      "cos_theta"
+    ],
+    "targetDim": 2,
+    "validRows": 182703,
+    "encodableRows": 31791,
+    "trainRows": 25275,
+    "valRows": 6502,
+    "color": "#946978"
+  },
+  {
+    "region": "VISrl",
+    "policy": "circular",
+    "targetCols": [
+      "sin_theta",
+      "cos_theta"
+    ],
+    "targetDim": 2,
+    "validRows": 182703,
+    "encodableRows": 31791,
+    "trainRows": 25275,
+    "valRows": 6502,
+    "color": "#71749d"
+  },
+  {
+    "region": "CA1",
+    "policy": "transition_diffusion_2d",
+    "targetCols": [
+      "diffusion_coord_1",
+      "diffusion_coord_2"
+    ],
+    "targetDim": 2,
+    "validRows": 182703,
+    "encodableRows": 31791,
+    "trainRows": 25275,
+    "valRows": 6502,
+    "color": "#9a6259"
+  },
+  {
+    "region": "DG",
+    "policy": "density_diffusion_1d",
+    "targetCols": [
+      "diffusion_coord_1"
+    ],
+    "targetDim": 1,
+    "validRows": 182703,
+    "encodableRows": 31791,
+    "trainRows": 25275,
+    "valRows": 6502,
+    "color": "#848258"
+  },
+  {
+    "region": "VISp",
+    "policy": "pc",
+    "targetCols": [
+      "pc1",
+      "pc2",
+      "pc3"
+    ],
+    "targetDim": 3,
+    "validRows": 182703,
+    "encodableRows": 31791,
+    "trainRows": 25275,
+    "valRows": 6502,
+    "color": "#4f7f9d"
+  },
+  {
+    "region": "VISl",
+    "policy": "pc",
+    "targetCols": [
+      "pc1",
+      "pc2",
+      "pc3"
+    ],
+    "targetDim": 3,
+    "validRows": 182703,
+    "encodableRows": 31791,
+    "trainRows": 25275,
+    "valRows": 6502,
+    "color": "#657f6d"
+  },
+  {
+    "region": "VISam",
+    "policy": "pc",
+    "targetCols": [
+      "pc1",
+      "pc2",
+      "pc3"
+    ],
+    "targetDim": 3,
+    "validRows": 182703,
+    "encodableRows": 31791,
+    "trainRows": 25275,
+    "valRows": 6502,
+    "color": "#9a7a54"
+  }
+]

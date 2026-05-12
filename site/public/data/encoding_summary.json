@@ -1,0 +1,65 @@
+[
+  {
+    "region": "VISpm",
+    "policy": "circular",
+    "nVal": 6502,
+    "meanR2": 0.12699469034918082,
+    "meanPearson": 0.3574962317943573,
+    "meanMse": 0.3269007131457329,
+    "circularMaeDeg": 49.21206665039063
+  },
+  {
+    "region": "VISrl",
+    "policy": "circular",
+    "nVal": 6502,
+    "meanR2": 0.14943092966028815,
+    "meanPearson": 0.3838350772857666,
+    "meanMse": 0.3250665515661239,
+    "circularMaeDeg": 48.96488571166992
+  },
+  {
+    "region": "CA1",
+    "policy": "transition_diffusion_2d",
+    "nVal": 6502,
+    "meanR2": -0.00046925604444929964,
+    "meanPearson": 0.13180233910679817,
+    "meanMse": 3.513224487505795e-05,
+    "circularMaeDeg": null
+  },
+  {
+    "region": "DG",
+    "policy": "density_diffusion_1d",
+    "nVal": 6502,
+    "meanR2": -0.2626590236491637,
+    "meanPearson": -0.0007082824013195,
+    "meanMse": 3.0603320055888616e-07,
+    "circularMaeDeg": null
+  },
+  {
+    "region": "VISp",
+    "policy": "pc",
+    "nVal": 6502,
+    "meanR2": 0.1493190462450511,
+    "meanPearson": 0.3869353036085765,
+    "meanMse": 4.161524931589763,
+    "circularMaeDeg": null
+  },
+  {
+    "region": "VISl",
+    "policy": "pc",
+    "nVal": 6502,
+    "meanR2": 0.16393619573802376,
+    "meanPearson": 0.40548232197761536,
+    "meanMse": 2.366949439048767,
+    "circularMaeDeg": null
+  },
+  {
+    "region": "VISam",
+    "policy": "pc",
+    "nVal": 6502,
+    "meanR2": 0.17073583604300524,
+    "meanPearson": 0.41239837805430096,
+    "meanMse": 1.9695157607396443,
+    "circularMaeDeg": null
+  }
+]

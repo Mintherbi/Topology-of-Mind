@@ -1,0 +1,65 @@
+{
+  "generatedAt": "2026-04-28T16:31:19+00:00",
+  "source": "Allen Institute CCF 2017 structure meshes",
+  "sourceBaseUrl": "https://download.alleninstitute.org/informatics-archive/current-release/mouse_ccf/annotation/ccf_2017/structure_meshes",
+  "attribution": "Allen Institute for Brain Science, Allen Mouse Common Coordinate Framework structure meshes.",
+  "assets": [
+    {
+      "name": "grey",
+      "structureId": 8,
+      "sourceUrl": "https://download.alleninstitute.org/informatics-archive/current-release/mouse_ccf/annotation/ccf_2017/structure_meshes/8.obj",
+      "publicPath": "/models/allen_ccf/grey_8.obj",
+      "bytes": 12194936
+    },
+    {
+      "name": "VISp",
+      "structureId": 385,
+      "sourceUrl": "https://download.alleninstitute.org/informatics-archive/current-release/mouse_ccf/annotation/ccf_2017/structure_meshes/385.obj",
+      "publicPath": "/models/allen_ccf/VISp_385.obj",
+      "bytes": 442204
+    },
+    {
+      "name": "VISl",
+      "structureId": 409,
+      "sourceUrl": "https://download.alleninstitute.org/informatics-archive/current-release/mouse_ccf/annotation/ccf_2017/structure_meshes/409.obj",
+      "publicPath": "/models/allen_ccf/VISl_409.obj",
+      "bytes": 132966
+    },
+    {
+      "name": "VISam",
+      "structureId": 394,
+      "sourceUrl": "https://download.alleninstitute.org/informatics-archive/current-release/mouse_ccf/annotation/ccf_2017/structure_meshes/394.obj",
+      "publicPath": "/models/allen_ccf/VISam_394.obj",
+      "bytes": 93305
+    },
+    {
+      "name": "VISpm",
+      "structureId": 533,
+      "sourceUrl": "https://download.alleninstitute.org/informatics-archive/current-release/mouse_ccf/annotation/ccf_2017/structure_meshes/533.obj",
+      "publicPath": "/models/allen_ccf/VISpm_533.obj",
+      "bytes": 122038
+    },
+    {
+      "name": "VISrl",
+      "structureId": 417,
+      "sourceUrl": "https://download.alleninstitute.org/informatics-archive/current-release/mouse_ccf/annotation/ccf_2017/structure_meshes/417.obj",
+      "publicPath": "/models/allen_ccf/VISrl_417.obj",
+      "bytes": 122011
+    },
+    {
+      "name": "CA1",
+      "structureId": 382,
+      "sourceUrl": "https://download.alleninstitute.org/informatics-archive/current-release/mouse_ccf/annotation/ccf_2017/structure_meshes/382.obj",
+      "publicPath": "/models/allen_ccf/CA1_382.obj",
+      "bytes": 802223
+    },
+    {
+      "name": "DG",
+      "structureId": 726,
+      "sourceUrl": "https://download.alleninstitute.org/informatics-archive/current-release/mouse_ccf/annotation/ccf_2017/structure_meshes/726.obj",
+      "publicPath": "/models/allen_ccf/DG_726.obj",
+      "bytes": 681474
+    }
+  ],
+  "failures": []
+}
