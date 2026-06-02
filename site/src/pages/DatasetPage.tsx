@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { Filter, Play, SlidersHorizontal } from 'lucide-react';
 import BrainScene from '../components/BrainScene';
 import DatasetSignalTimeline from '../components/DatasetSignalTimeline';
 import { getPublicAssetUrl, getPublicAssetUrlMap } from '../dataClient';
@@ -331,7 +330,6 @@ export default function DatasetPage({ data }: DatasetPageProps) {
 
             <div className="dataset-frame-control">
               <div className="panel-title">
-                <SlidersHorizontal size={18} />
                 <span>Condition / frame</span>
               </div>
               {selectedFamily ? (
@@ -361,7 +359,6 @@ export default function DatasetPage({ data }: DatasetPageProps) {
 
             <label className="dataset-stimulus-select-field">
               <span className="panel-title">
-                <Play size={18} />
                 <span>Stimulus selector</span>
               </span>
               <select
@@ -387,7 +384,6 @@ export default function DatasetPage({ data }: DatasetPageProps) {
         <aside className="tool-panel dataset-region-select-panel">
           <label className="dataset-region-field">
             <span className="panel-title small">
-              <Filter size={15} />
               <span>Region filter</span>
             </span>
             <span className="dataset-region-select-row">

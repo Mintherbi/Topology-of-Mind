@@ -1,5 +1,4 @@
 import { useEffect, useMemo } from 'react';
-import { Pause, Play } from 'lucide-react';
 import { REGION_COLORS } from '../fallbackData';
 import type { BrainUnit, StimulusCondition, UnitSignalTrace } from '../types';
 
@@ -174,8 +173,8 @@ export default function DatasetSignalTimeline({
   return (
     <section className="dataset-signal-panel" aria-label="Selected stimulus unit signals">
       <div className="dataset-signal-header">
-        <button className="icon-button dataset-signal-play" onClick={onTogglePlayback} aria-label={isPlaying ? 'Pause unit signal playback' : 'Play unit signal playback'} title={isPlaying ? 'Pause' : 'Play'}>
-          {isPlaying ? <Pause size={17} /> : <Play size={17} />}
+        <button className="secondary-action dataset-signal-play" onClick={onTogglePlayback} aria-label={isPlaying ? 'Pause unit signal playback' : 'Play unit signal playback'} title={isPlaying ? 'Pause' : 'Play'}>
+          <span>{isPlaying ? 'Pause' : 'Play'}</span>
         </button>
         <div className="dataset-signal-title">
           <strong>Unit signals</strong>
@@ -249,7 +248,6 @@ export default function DatasetSignalTimeline({
 }
 /*
 import { useEffect, useMemo } from 'react';
-import { Pause, Play } from 'lucide-react';
 import { REGION_COLORS } from '../fallbackData';
 import type { BrainUnit, StimulusCondition, UnitSignalTrace } from '../types';
 
@@ -437,7 +435,7 @@ export default function DatasetSignalTimeline({
     <section className="dataset-signal-panel" aria-label="Selected stimulus unit signals">
       <div className="dataset-signal-header">
         <button className="icon-button dataset-signal-play" onClick={onTogglePlayback} aria-label={isPlaying ? 'Pause unit signal playback' : 'Play unit signal playback'} title={isPlaying ? 'Pause' : 'Play'}>
-          {isPlaying ? <Pause size={17} /> : <Play size={17} />}
+          <span>{isPlaying ? 'Pause' : 'Play'}</span>
         </button>
         <div className="dataset-signal-title">
           <strong>Unit signals</strong>

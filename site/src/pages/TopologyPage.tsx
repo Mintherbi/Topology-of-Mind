@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pause, Play, SlidersHorizontal } from 'lucide-react';
 import { SignalTracePanel } from '../components/Charts';
 import TopologyMorphScene from '../components/TopologyMorphScene';
 import TopologyStepAxis from '../components/TopologyStepAxis';
@@ -459,7 +458,6 @@ export default function TopologyPage({ data }: TopologyPageProps) {
 
         <aside className={`tool-panel topology-playback-panel${isStateStep ? ' state-signal-active' : ''}`} aria-label="Topology playback controls">
           <div className="panel-title">
-            <SlidersHorizontal size={18} />
             <span>Playback controls</span>
           </div>
           <label className="field-label">
@@ -481,7 +479,6 @@ export default function TopologyPage({ data }: TopologyPageProps) {
 
           <div className="playback-row">
             <button className="primary-action playback-button" onClick={() => setIsPlaying((playing) => !playing)} disabled={!canPlay}>
-              {isPlaying ? <Pause size={16} /> : <Play size={16} />}
               <span>{isPlaying ? 'Pause' : 'Play'}</span>
             </button>
             <span className="timestamp-display">t={currentTime.toFixed(2)}s {timestampSource}</span>

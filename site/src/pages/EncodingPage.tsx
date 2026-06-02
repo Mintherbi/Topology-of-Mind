@@ -1,5 +1,4 @@
 import { ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, ImagePlus, Play, Square, Video } from 'lucide-react';
 import BrainScene from '../components/BrainScene';
 import TopologyMorphScene from '../components/TopologyMorphScene';
 import { runClientEncoding } from '../clientInference';
@@ -647,7 +646,6 @@ export default function EncodingPage({ data }: EncodingPageProps) {
         <div className="encoding-left-stack">
           <aside className="tool-panel upload-panel">
             <div className="panel-title">
-              <ImagePlus size={18} />
               <span>Stimulus input</span>
             </div>
             <div className="encoding-input-mode" role="tablist" aria-label="Encoding input mode">
@@ -657,7 +655,6 @@ export default function EncodingPage({ data }: EncodingPageProps) {
                 aria-pressed={inputMode === 'upload'}
                 onClick={() => setInputMode('upload')}
               >
-                <ImagePlus size={15} />
                 <span>Photo</span>
               </button>
               <button
@@ -666,7 +663,6 @@ export default function EncodingPage({ data }: EncodingPageProps) {
                 aria-pressed={inputMode === 'webcam'}
                 onClick={() => setInputMode('webcam')}
               >
-                <Video size={15} />
                 <span>Webcam</span>
               </button>
             </div>
@@ -700,7 +696,6 @@ export default function EncodingPage({ data }: EncodingPageProps) {
                   />
                   {!isWebcamActive ? (
                     <div className="preview-placeholder">
-                      <Camera size={20} />
                       <span>Camera off</span>
                     </div>
                   ) : null}
@@ -709,12 +704,10 @@ export default function EncodingPage({ data }: EncodingPageProps) {
                 <div className="webcam-controls">
                   {isWebcamActive ? (
                     <button type="button" className="secondary-action webcam-action" onClick={() => stopWebcam()}>
-                      <Square size={15} />
                       <span>Stop</span>
                     </button>
                   ) : (
                     <button type="button" className="primary-action webcam-action" onClick={() => void startWebcam()}>
-                      <Play size={15} />
                       <span>Start</span>
                     </button>
                   )}

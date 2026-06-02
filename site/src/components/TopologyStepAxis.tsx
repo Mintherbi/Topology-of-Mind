@@ -1,4 +1,3 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { TopologyStepKey } from '../utils/topologyLayouts';
 
 export interface TopologyAxisStep {
@@ -32,7 +31,7 @@ export default function TopologyStepAxis({
         disabled={activeStep === 0 || isTransitioning}
         aria-label="Previous topology step"
       >
-        <ChevronLeft size={18} />
+        <span>Prev</span>
       </button>
 
       <div className="topology-axis-track" role="list">
@@ -59,7 +58,7 @@ export default function TopologyStepAxis({
         disabled={activeStep === steps.length - 1 || isTransitioning}
         aria-label="Next topology step"
       >
-        <ChevronRight size={18} />
+        <span>Next</span>
       </button>
     </nav>
   );

@@ -1,4 +1,3 @@
-import { MousePointer2, Play, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { TopologyStatePlot } from '../components/Charts';
 import { generateClientDecoding } from '../clientInference';
@@ -226,7 +225,6 @@ export default function DecodingPage({ data }: DecodingPageProps) {
       <aside className="decoding-info-overlay" aria-label="Decoding vector summary">
         <div className="decoding-info-content">
           <div className="panel-title">
-            <SlidersHorizontal size={18} />
             <span>16D condition vector</span>
           </div>
           <label className="field-label decoding-seed-field">
@@ -247,11 +245,9 @@ export default function DecodingPage({ data }: DecodingPageProps) {
           </div>
           <div className="generated-controls decoding-live-controls decoding-control-actions">
             <button className="primary-action" onClick={handleGenerate} disabled={isGenerating}>
-              <Play size={17} />
               <span>{isGenerating ? 'Generating' : 'Generate'}</span>
             </button>
             <button className="secondary-action" onClick={resetValues}>
-              <RotateCcw size={17} />
               <span>Reset</span>
             </button>
             <span>{generationModeLabel}</span>
@@ -305,9 +301,7 @@ export default function DecodingPage({ data }: DecodingPageProps) {
                     color={color}
                     currentFrame={currentFrame}
                   />
-                  <span>
-                    <MousePointer2 size={14} /> select state
-                  </span>
+                  <span>select state</span>
                 </button>
               </article>
             );

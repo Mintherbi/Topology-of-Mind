@@ -10,7 +10,6 @@
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",
-    "lucide-react": "latest",
     "three": "latest",
     "vite": "latest",
     "typescript": "latest",
