@@ -6368,3 +6368,130 @@ button.region-bar-row.active {
     height: 140px;
   }
 }
+
+/* Final layout pass: let immersive views begin at the viewport top under the floating tabs. */
+:root {
+  --topbar-height: 64px;
+}
+
+.app-shell {
+  display: block;
+  min-height: 100vh;
+}
+
+.topbar {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 40;
+  background: linear-gradient(180deg, rgba(248, 249, 248, 0.94) 0%, rgba(248, 249, 248, 0.76) 68%, rgba(248, 249, 248, 0) 100%);
+}
+
+.app-main {
+  min-height: 100vh;
+}
+
+.app-main > section {
+  padding-top: 0;
+}
+
+.page-full,
+.dataset-page,
+.dataset-stage,
+.topology-page,
+.topology-stage,
+.decoding-page {
+  min-height: 100vh;
+}
+
+.dataset-stage {
+  min-height: max(100vh, 980px);
+}
+
+.app-shell.app-tab-decoding .app-main {
+  height: 100vh;
+}
+
+.page-content {
+  padding-top: 0;
+}
+
+.section-heading.tab-stage-heading {
+  padding-top: calc(var(--topbar-height) + 28px);
+}
+
+.home-center {
+  padding-top: calc(var(--topbar-height) + 28px);
+}
+
+.decoding-stage-preview {
+  top: 0;
+}
+
+.decoding-topology-atlas {
+  max-height: calc(100vh - var(--topbar-height) - 88px);
+}
+
+.topology-stage .topology-stage-heading {
+  top: calc(var(--topbar-height) + 14px);
+}
+
+.dataset-left-stack {
+  top: calc(var(--topbar-height) + 14px);
+}
+
+@media (max-width: 860px) {
+  :root {
+    --topbar-height: 92px;
+  }
+
+  .dataset-stage,
+  .topology-stage {
+    min-height: 100vh;
+  }
+
+  .dataset-stage {
+    padding-top: 0;
+  }
+
+  .dataset-left-stack {
+    top: auto;
+    padding-top: calc(var(--topbar-height) + 16px);
+  }
+
+  .topology-stage .topology-stage-heading {
+    top: calc(var(--topbar-height) + 10px);
+  }
+}
+
+@media (max-width: 1100px) {
+  .decoding-page {
+    overflow-y: auto;
+  }
+
+  .decoding-stage-preview {
+    position: fixed;
+    inset: 0;
+    width: auto;
+    height: auto;
+    margin: 0;
+    opacity: 0.56;
+    pointer-events: none;
+  }
+
+  .decoding-stage-preview::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+      linear-gradient(90deg, rgba(248, 249, 248, 0.9) 0%, rgba(248, 249, 248, 0.52) 42%, rgba(248, 249, 248, 0.3) 100%),
+      linear-gradient(180deg, rgba(248, 249, 248, 0.52) 0%, rgba(248, 249, 248, 0.2) 34%, rgba(248, 249, 248, 0.7) 100%);
+  }
+
+  .decoding-stage-preview .decoding-generated-image {
+    position: absolute;
+    inset: 0;
+  }
+}
