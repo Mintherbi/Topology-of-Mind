@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 import base64
+import importlib
 import json
 import math
 import re
@@ -84,6 +85,46 @@ def torch_load_state(path: Path) -> Any:
         return torch.load(path, map_location="cpu", weights_only=True)
     except TypeError:
         return torch.load(path, map_location="cpu")
+
+
+def _detect_directml_device() -> tuple[object | None, dict[str, Any]]:
+    status: dict[str, Any] = {
+        "installed": importlib.util.find_spec("torch_directml") is not None,
+        "available": False,
+        "device_count": 0,
+        "device_names": [],
+        "error": None,
+    }
+    if not status["installed"]:
+        return None, status
+    try:
+        torch_directml = importlib.import_module("torch_directml")
+        try:
+            status["device_count"] = int(torch_directml.device_count())
+        except Exception:
+            status["device_count"] = 1
+        names = []
+        for index in range(max(status["device_count"], 1)):
+            try:
+                names.append(str(torch_directml.device_name(index)).replace("\x00", "").strip())
+            except Exception:
+                names.append(f"DirectML device {index}")
+        status["device_names"] = names
+        device = torch_directml.device()
+        status["available"] = True
+        return device, status
+    except Exception as exc:
+        status["error"] = repr(exc)
+        return None, status
+
+
+def select_device() -> tuple[object, str, dict[str, Any]]:
+    if torch.cuda.is_available():
+        return torch.device("cuda"), "cuda", {"cuda_available": True, "device_names": [torch.cuda.get_device_name(0)]}
+    directml_device, directml_status = _detect_directml_device()
+    if directml_device is not None:
+        return directml_device, "directml", {"cuda_available": False, "directml": directml_status}
+    return torch.device("cpu"), "cpu", {"cuda_available": False, "directml": directml_status}
 
 
 def metric_values(metric_row: pd.Series, prefix: str, target_cols: list[str]) -> list[float]:
@@ -191,7 +232,7 @@ class Stage09EncodingRuntime:
         self.config_path = self.model_dir / "stage09_config.json"
         self.summary_path = self.model_dir / "region_target_summary.csv"
         self.metrics_path = self.model_dir / "encoding_metrics.csv"
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        self.device, self.device_backend, self.device_report = select_device()
         self.transform = T.Compose(
             [
                 T.Resize(IMAGE_SIZE),
@@ -258,6 +299,8 @@ class Stage09EncodingRuntime:
             "modelType": self.config.get("cnn_backbone", "ResNet18"),
             "cnnFrozen": self.config.get("cnn_frozen", True),
             "device": str(self.device),
+            "deviceBackend": self.device_backend,
+            "deviceReport": self.device_report,
             "imageSize": {"width": IMAGE_SIZE[1], "height": IMAGE_SIZE[0]},
             "modelDir": str(self.model_dir.relative_to(self.root)),
             "regions": list(self.region_info),

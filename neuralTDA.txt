@@ -50,5 +50,8 @@ joblib>=1.2.0
 # ---- Optional: Optimized TDA backend ----
 # giotto-tda>=0.6.0
 
-# ---- Optional: AMD GPU acceleration (DirectML) ----
-# torch-directml>=0.2.0
+# ---- Optional: Windows AMD GPU acceleration (DirectML) ----
+# For AMD AI MAX / Radeon on Windows, prefer neuralTDA.yaml. The tested stack is:
+# torch==2.4.1
+# torchvision==0.19.1
+# torch-directml==0.2.5.dev240914

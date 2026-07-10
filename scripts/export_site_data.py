@@ -237,6 +237,33 @@ def choose_column(columns: list[str], candidates: list[str]) -> str | None:
     return None
 
 
+POINT_METADATA_COLUMNS = [
+    "session_id",
+    "time_idx",
+    "timestamp_s",
+    "bin_start_s",
+    "bin_end_s",
+    "stimulus_id",
+    "frame_id",
+    "repeat_index",
+    "stimulus_name",
+    "stimulus_condition_id",
+    "stimulus_block",
+    "stimulus_start_time_s",
+    "stimulus_stop_time_s",
+    "stimulus_duration_s",
+    "has_stimulus",
+    "has_frame",
+    "stimulus_context",
+]
+
+
+def point_output_columns(df: pd.DataFrame) -> list[str]:
+    base_columns = ["region", "x", "y", "z", "value"]
+    metadata_columns = [col for col in POINT_METADATA_COLUMNS if col in df.columns]
+    return base_columns + metadata_columns
+
+
 def normalize_points(df: pd.DataFrame, x_col: str, y_col: str, z_col: str | None, value_col: str | None) -> pd.DataFrame:
     work = df.copy()
     for col in [x_col, y_col, z_col, value_col]:
@@ -282,7 +309,8 @@ def sample_point_table(source_path: Path, max_per_region: int = 420) -> pd.DataF
     value_col = choose_column(columns, ["topological_coordinate", "geo_coord", "density", "time_idx", "timestamp_s"])
     if not x_col or not y_col:
         return pd.DataFrame()
-    usecols = [col for col in [region_col, x_col, y_col, z_col, value_col] if col]
+    metadata_cols = [col for col in POINT_METADATA_COLUMNS if col in columns]
+    usecols = list(dict.fromkeys([col for col in [region_col, x_col, y_col, z_col, value_col] if col] + metadata_cols))
     df = pd.read_csv(source_path, usecols=usecols, low_memory=False)
     if region_col is None:
         df["region"] = "All"
@@ -301,7 +329,7 @@ def sample_point_table(source_path: Path, max_per_region: int = 420) -> pd.DataF
         return pd.DataFrame()
     sampled_df = pd.concat(sampled, ignore_index=True)
     normalized = normalize_points(sampled_df, x_col, y_col, z_col, value_col)
-    return normalized[["region", "x", "y", "z", "value"]]
+    return normalized[point_output_columns(normalized)]
 
 
 def procedural_points(label: str, count: int = 700) -> list[dict[str, Any]]:
@@ -355,7 +383,8 @@ def build_topology_samples(region_summary: list[dict[str, Any]]) -> list[dict[st
     output = []
     for region in regions:
         if not table.empty and region in set(table["region"]):
-            points = table[table["region"] == region][["x", "y", "z", "value", "region"]].to_dict(orient="records")
+            region_points = table[table["region"] == region]
+            points = region_points[point_output_columns(region_points)].to_dict(orient="records")
         else:
             points = procedural_points(region, count=320)
             for point in points:

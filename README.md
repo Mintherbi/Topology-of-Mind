@@ -11,6 +11,24 @@ This pipeline performs topological data analysis (TDA) on neural population acti
 - Stimulus-specific neural trajectories and stimulus–coordinate alignment
 - Cross-region comparisons (VISp and CA1)
 
+## Windows AMD AI MAX Setup
+
+Create the project environment from the repository root and select the registered Jupyter kernel `Python (neuralTDA)` before running the notebooks:
+
+```powershell
+conda env create -f neuralTDA.yaml
+conda activate neuralTDA
+python -m ipykernel install --user --name neuralTDA --display-name "Python (neuralTDA)"
+```
+
+The environment pins the PyTorch DirectML stack used by AMD AI MAX systems. Verify that DirectML is active before running the Stage 09 and Stage 10 PyTorch notebooks:
+
+```powershell
+python -c "import torch, torch_directml; print(torch.__version__); print(torch_directml.device_name(0)); print((torch.ones(1).to(torch_directml.device()) + 1).cpu())"
+```
+
+On AMD DirectML, `torch.cuda.is_available()` is expected to remain `False`; the notebooks should report `Selected backend : directml` and use the `privateuseone:0` device.
+
 ## Static Site Data And Model Assets
 
 The React/Vite site reads compact browser payloads from `site/public/data/` and model assets from `site/public/models/`. Regenerate them from the repository root after activating the project environment:
@@ -110,10 +128,33 @@ npm run build
 
 **Output:**
 - `processed_data/stage_04_data.pkl`: PCA and UMAP projections
+- `processed_data/04_02_point_records.pkl`: point-level PCA/UMAP records with timing metadata
+- `coordinate/pca_umap_points.csv`: exported point table created by `04a_export_pca_umap_points.ipynb`
 - `reduced_representations[region]['pca_3d']`: 3D PCA trajectories
 - `reduced_representations[region]['pca_10d']`: 10D PCA for topology
 - `reduced_representations[region]['umap_2d']`: UMAP embeddings
 - Variance explained plots and manifold visualizations
+
+---
+
+### Stage 4a: Export PCA/UMAP Point Table (`04a_export_pca_umap_points.ipynb`)
+**Purpose:** Create the canonical point-level coordinate table consumed by Stage 8, Stage 9, Stage 10, and the site exporter
+
+**What it does:**
+- Loads Stage 4 point records from `processed_data/04_02_point_records.pkl`
+- Remaps each point timestamp to the full Allen `stimulus_presentations` table
+- Exports `coordinate/pca_umap_points.csv` with PCA/UMAP coordinates, timing fields, and stimulus context metadata
+- Uses nullable metadata instead of `-1` sentinels for missing `stimulus_id`, `frame_id`, and `repeat_index`
+
+**Stimulus context policy:**
+- `stimulus_context = frame_stimulus` when a visual stimulus has a valid frame identity
+- `stimulus_context = non_frame_stimulus` when a stimulus interval exists but no frame ID is meaningful, such as parametric stimuli
+- `stimulus_context = spontaneous` for Allen spontaneous stimulus intervals
+- `stimulus_context = no_stimulus_interval` when no stimulus presentation interval covers the point timestamp
+- `has_stimulus` and `has_frame` provide explicit boolean flags for downstream filtering
+
+**Output:**
+- `coordinate/pca_umap_points.csv`: canonical Stage 4a point table
 
 ---
 
@@ -306,6 +347,7 @@ Execute notebooks **in order**:
 2. **Data Loading** (`02_data_loading.ipynb`) → Download session data (may take 10–15 min first time)
 3. **Neural Representation** (`03_neural_representation 2.ipynb`) → Create binned activity matrices
 4. **Dimensionality Reduction** (`04_dimensionality_reduction 2.ipynb`) → PCA and UMAP
+4a. **Export PCA/UMAP Point Table** (`04a_export_pca_umap_points.ipynb`) → Create `coordinate/pca_umap_points.csv` with stimulus context metadata
 5. **Topology Analysis** (`05_topology_analysis.ipynb`) → Persistent homology
 6. **Natural Movie Trajectory** (`06_natural_movie_trajectory.ipynb`) → Movie-aligned trajectories (run after Stage 7)
 7. **Topology Validation** (`07_topology_validation.ipynb`) → Parameter sweep, bootstrap, null model
@@ -318,6 +360,8 @@ Execute notebooks **in order**:
 8c. **CA1 Unstable Transition** (`08c_CA1_unstable_transition.ipynb`) → State-transition coordinates for CA1
 8d. **DG Unstable Density** (`08d_DG_unstable_density.ipynb`) → Density/geometry coordinates for DG
 8e. **Merge Coordinates** (`08e_merge_coordinates.ipynb`) → Unify all coordinate outputs into a single table
+
+For reruns where Stage 4 point records already exist, start at `04a_export_pca_umap_points.ipynb`, then rerun Stage 8 coordinate notebooks, `08e_merge_coordinates.ipynb`, `08f_visualize_topological_coordinates.ipynb`, and any Stage 09/10 modeling notebooks that should use the refreshed `stimulus_context` policy. Stage 09/10 visual-image training excludes `no_stimulus_interval` and `spontaneous`, keeps `frame_stimulus`, and keeps `non_frame_stimulus` only when an image path or parametric render metadata is available.
 
 ### Configuration
 
@@ -429,7 +473,7 @@ Intermediate results are saved to:
 Final coordinate exports are saved to:
 ```
 ./coordinate/
-├── pca_umap_points.csv                # PCA and UMAP projections per point
+├── pca_umap_points.csv                # PCA/UMAP points with nullable stimulus metadata and stimulus_context
 ├── topological_coordinates.csv        # Merged topological coordinates (Stage 8e)
 ├── 08a_single_loop_coords.csv         # Circular coordinates (single dominant loop)
 ├── 08b_multi_loop_coords.csv          # Graph geodesic coordinates (multiple loops)
