@@ -1,67 +1,8 @@
-# Python
+# Workspace-local environments and caches
+.venv/
 __pycache__/
 *.py[cod]
-*$py.class
-*.so
-.Python
-env/
-venv/
-*.egg-info/
-
-# Jupyter Notebook
-.ipynb_checkpoints
-*.ipynb_checkpoints
-
-# Data files (too large for git)
-processed_data/*.pkl
-processed_data/*.npz
-processed_data/*.h5
-processed_data/*.hdf5
-processed_data/*.json
-
-# Allen Brain Observatory cache
-allen_brain_data/
-allen_cache/
-
-# Generated coordinate/model artifacts
-coordinate/*.csv
-coordinate/encoding_predictions/
-coordinate/visualizations/
-figures/
-models/**/*.pt
-models/**/cnn_feature_cache/
-models/**/*.csv
-models/**/*.json
-models/**/*.png
-models/**/*.pdf
-models/**/*.svg
-stimulus_frames/
-!site/public/stimulus_frames/
-!site/public/stimulus_frames/**
-
-# Outputs (can be regenerated)
-outputs/figures/*.png
-outputs/figures/*.pdf
-outputs/figures/*.svg
-outputs/tables/*.csv
-outputs/videos/*.mp4
-
-# Keep README files
-!processed_data/README.md
-!outputs/README.md
-!config/README.md
-
-# IDE
 .vscode/
 .idea/
-*.swp
-*.swo
-
-# Frontend build artifacts
-site/node_modules/
-site/dist/
-site/.vite/
-
-# OS
 .DS_Store
 Thumbs.db

@@ -20,21 +20,41 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Locate website
+        id: site
+        shell: bash
+        run: |
+          if [[ -f website/package-lock.json ]]; then
+            echo "directory=website" >> "$GITHUB_OUTPUT"
+            echo "lockfile=website/package-lock.json" >> "$GITHUB_OUTPUT"
+            echo "artifact=website/dist" >> "$GITHUB_OUTPUT"
+          else
+            echo "directory=." >> "$GITHUB_OUTPUT"
+            echo "lockfile=package-lock.json" >> "$GITHUB_OUTPUT"
+            echo "artifact=dist" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 20.x
+          cache: npm
+          cache-dependency-path: ${{ steps.site.outputs.lockfile }}
+
+      - uses: actions/configure-pages@v5
 
       - name: Install dependencies
-        working-directory: site
-        run: npm install
+        working-directory: ${{ steps.site.outputs.directory }}
+        run: npm ci
 
       - name: Build
-        working-directory: site
+        working-directory: ${{ steps.site.outputs.directory }}
+        env:
+          VITE_TOPOLOGY_API_BASE_URL: ${{ vars.VITE_TOPOLOGY_API_BASE_URL }}
         run: npm run build
 
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site/dist
+          path: ${{ steps.site.outputs.artifact }}
 
   deploy:
     environment:
