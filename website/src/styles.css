@@ -263,11 +263,15 @@ button {
   font-weight: 700;
 }
 
-.tab-button:hover,
+.tab-button:not(.active):hover {
+  color: var(--ink);
+}
+
 .tab-button.active {
   color: var(--ink);
-  border-color: var(--line-strong);
-  background: var(--surface-soft);
+  border-color: transparent;
+  background: transparent;
+  font-weight: 850;
 }
 
 .status-chip {
@@ -4567,7 +4571,7 @@ button.region-bar-row.active {
 }
 
 .dataset-stage .dataset-scene-layer {
-  inset: 0 -9vw var(--dataset-signal-height) clamp(330px, 30vw, 520px);
+  inset: 0;
   overflow: hidden;
   pointer-events: auto;
 }
@@ -4846,10 +4850,6 @@ button.region-bar-row.active {
   .dataset-stage {
     --dataset-left-width: min(320px, calc(48vw - 20px));
     --dataset-signal-height: 286px;
-  }
-
-  .dataset-stage .dataset-scene-layer {
-    left: clamp(286px, 42vw, 420px);
   }
 
   .dataset-stage .dataset-left-stack .dataset-stage-heading p:last-child {
@@ -5211,10 +5211,8 @@ button.region-bar-row.active {
 }
 
 .dataset-stage .dataset-scene-layer {
-  inset: 0 max(44px, calc((100vw - 1720px) / 2)) calc(var(--dataset-signal-height) + 42px) clamp(300px, 24vw, 460px);
+  inset: 0;
   width: auto;
-  height: auto;
-  min-height: 0;
 }
 
 .dataset-stage .dataset-scene-layer .brain-scene,
@@ -6372,11 +6370,43 @@ button.region-bar-row.active {
 /* Final layout pass: let immersive views begin at the viewport top under the floating tabs. */
 :root {
   --topbar-height: 64px;
+  --analysis-page-inset: max(20px, calc((100vw - 1460px) / 2));
+  --analysis-title-top: calc(var(--topbar-height) + 28px);
 }
 
 .app-shell {
   display: block;
   min-height: 100vh;
+}
+
+.app-shell.app-tab-dataset,
+.app-shell.app-tab-topology,
+.app-shell.app-tab-encoding,
+.app-shell.app-tab-decoding {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.app-shell.app-tab-dataset .app-main,
+.app-shell.app-tab-topology .app-main,
+.app-shell.app-tab-encoding .app-main,
+.app-shell.app-tab-decoding .app-main {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.app-shell.app-tab-dataset .app-footer,
+.app-shell.app-tab-topology .app-footer,
+.app-shell.app-tab-encoding .app-footer,
+.app-shell.app-tab-decoding .app-footer {
+  display: none;
 }
 
 .topbar {
@@ -6401,16 +6431,20 @@ button.region-bar-row.active {
 .dataset-stage,
 .topology-page,
 .topology-stage,
+.encoding-page,
 .decoding-page {
-  min-height: 100vh;
+  height: 100%;
+  min-height: 0;
+  max-height: 100%;
 }
 
-.dataset-stage {
-  min-height: max(100vh, 980px);
-}
-
-.app-shell.app-tab-decoding .app-main {
-  height: 100vh;
+.dataset-page,
+.dataset-stage,
+.topology-page,
+.topology-stage,
+.encoding-page,
+.decoding-page {
+  overflow: hidden;
 }
 
 .page-content {
@@ -6419,6 +6453,21 @@ button.region-bar-row.active {
 
 .section-heading.tab-stage-heading {
   padding-top: calc(var(--topbar-height) + 28px);
+}
+
+.dataset-stage .dataset-stage-heading,
+.topology-stage .topology-stage-heading {
+  padding-top: 0;
+}
+
+.dataset-left-stack,
+.topology-stage .topology-stage-heading {
+  top: var(--analysis-title-top);
+  left: var(--analysis-page-inset);
+}
+
+.decoding-page > .tab-stage-heading {
+  margin-left: var(--analysis-page-inset);
 }
 
 .home-center {
@@ -6433,14 +6482,6 @@ button.region-bar-row.active {
   max-height: calc(100vh - var(--topbar-height) - 88px);
 }
 
-.topology-stage .topology-stage-heading {
-  top: calc(var(--topbar-height) + 14px);
-}
-
-.dataset-left-stack {
-  top: calc(var(--topbar-height) + 14px);
-}
-
 @media (max-width: 860px) {
   :root {
     --topbar-height: 92px;
@@ -6448,26 +6489,52 @@ button.region-bar-row.active {
 
   .dataset-stage,
   .topology-stage {
-    min-height: 100vh;
+    height: 100%;
+    min-height: 0;
+    max-height: 100%;
   }
 
   .dataset-stage {
     padding-top: 0;
+    padding-right: var(--analysis-page-inset);
+    padding-left: var(--analysis-page-inset);
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .dataset-left-stack {
     top: auto;
-    padding-top: calc(var(--topbar-height) + 16px);
+    left: auto;
+    padding-top: var(--analysis-title-top);
   }
 
   .topology-stage .topology-stage-heading {
-    top: calc(var(--topbar-height) + 10px);
+    top: var(--analysis-title-top);
+  }
+}
+
+@media (max-width: 1120px) {
+  :root {
+    --analysis-page-inset: 18px;
+  }
+}
+
+@media (max-width: 680px) {
+  :root {
+    --analysis-page-inset: 12px;
+  }
+
+  .encoding-grid {
+    max-height: calc(100% - var(--analysis-title-top) - 24px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 }
 
 @media (max-width: 1100px) {
   .decoding-page {
     overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .decoding-stage-preview {

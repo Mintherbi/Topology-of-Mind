@@ -228,7 +228,7 @@ function createAxisLabelSprite(text: string, position: THREE.Vector3): AxisLabel
     context.fillStyle = 'rgba(248, 249, 248, 0.74)';
     context.fill();
     context.strokeStyle = 'rgba(95, 127, 146, 0.22)';
-    context.lineWidth = 2;
+    context.lineWidth = 1;
     context.stroke();
     context.fillStyle = '#29465a';
     context.font = '800 28px "Instrument Sans", Arial, sans-serif';
@@ -339,7 +339,7 @@ function updateCoordinateLabelSprite(label: AxisLabelSprite, text: string): void
   context.fillStyle = 'rgba(248, 249, 248, 0.8)';
   context.fill();
   context.strokeStyle = 'rgba(95, 127, 146, 0.2)';
-  context.lineWidth = 2;
+  context.lineWidth = 1;
   context.stroke();
   context.fillStyle = '#29465a';
   context.font = '800 31px "Instrument Sans", Arial, sans-serif';
@@ -619,7 +619,7 @@ export default function TopologyMorphScene({
 
       objects.edges.visible = edgesToRender.length > 0 && opacity > 0.002;
       objects.triangles.visible = trianglesToRender.length > 0 && opacity > 0.002;
-      objects.edgeMaterial.opacity = opacity * 0.32;
+      objects.edgeMaterial.opacity = opacity * 0.24;
       objects.triangleMaterial.opacity = opacity * 0.09;
     };
 

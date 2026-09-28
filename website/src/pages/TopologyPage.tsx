@@ -433,10 +433,99 @@ export default function TopologyPage({ data }: TopologyPageProps) {
   return (
     <section className="topology-page">
       <div className="topology-stage">
-        <div className="section-heading compact tab-stage-heading topology-stage-heading">
-          <p className="eyebrow">From spikes to shape</p>
-          <h1>Topology</h1>
-          <p>Move through neural traces, state-space geometry, complexes, and region-specific topological coordinates.</p>
+        <div className="topology-left-rail">
+          <div className="section-heading compact tab-stage-heading topology-stage-heading">
+            <p className="eyebrow">From spikes to shape</p>
+            <h1>Topology</h1>
+            <p>Move through neural traces, state-space geometry, complexes, and region-specific topological coordinates.</p>
+          </div>
+
+          <aside className={`tool-panel topology-playback-panel${isStateStep ? ' state-signal-active' : ''}`} aria-label="Topology playback controls">
+            <div className="panel-title">
+              <span>Playback controls</span>
+            </div>
+            <label className="field-label">
+              Region
+              <select
+                value={region}
+                onChange={(event) => {
+                  setRegion(event.target.value);
+                  updatePlaybackFrame(0);
+                }}
+              >
+                {data.topology.map((item) => (
+                  <option key={item.region} value={item.region}>
+                    {item.region}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <div className="playback-row">
+              <button className="primary-action playback-button" onClick={() => setIsPlaying((playing) => !playing)} disabled={!canPlay}>
+                <span>{isPlaying ? 'Pause' : 'Play'}</span>
+              </button>
+              <span className="timestamp-display">t={currentTime.toFixed(2)}s {timestampSource}</span>
+            </div>
+
+            <div className="frame-display">Frame {currentFrame + 1} / {totalFrames}</div>
+
+            <label className="field-label">
+              Frame
+              <input
+                type="range"
+                min="0"
+                max={totalFrames - 1}
+                step="1"
+                value={currentFrame}
+                onChange={(event) => {
+                  const nextFrame = Number(event.target.value);
+                  updatePlaybackFrame(nextFrame);
+                }}
+              />
+            </label>
+
+            <label className="field-label">
+              Speed: {speed.toFixed(2)}x
+              <input type="range" min="0.25" max="3" step="0.25" value={speed} onChange={(event) => setSpeed(Number(event.target.value))} />
+            </label>
+
+            <label className="field-label">
+              Epsilon: {epsilon.toFixed(2)}
+              <input type="range" min="0.05" max="1" step="0.01" value={epsilon} onChange={(event) => setEpsilon(Number(event.target.value))} />
+            </label>
+
+            {isProjectionStep && (
+              <div className="topology-projection-mode active">
+                <span>Projection</span>
+                <div className="topology-projection-toggle" role="group" aria-label="Projection mode">
+                  {(['pca', 'umap'] as ProjectionMode[]).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      className={projectionMode === mode ? 'active' : ''}
+                      onClick={() => setProjectionMode(mode)}
+                      aria-pressed={projectionMode === mode}
+                    >
+                      {mode.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div ref={stateSignalStripRef} className={`topology-state-signal-strip${isStateStep ? ' active' : ''}`} aria-hidden={!isStateStep}>
+              <SignalTracePanel
+                channels={stateSignalChannels}
+                timeValues={timeValues}
+                color={color}
+                currentFrame={currentFrame}
+                className="topology-state-signal-traces"
+                showChannelLabels={false}
+              />
+              <span className="topology-state-coordinate-readout">{stateCoordinateText}</span>
+            </div>
+          </aside>
         </div>
 
         <div className="main-visual-panel topology-visual-panel">
@@ -455,93 +544,6 @@ export default function TopologyPage({ data }: TopologyPageProps) {
             </div>
           </div>
         </div>
-
-        <aside className={`tool-panel topology-playback-panel${isStateStep ? ' state-signal-active' : ''}`} aria-label="Topology playback controls">
-          <div className="panel-title">
-            <span>Playback controls</span>
-          </div>
-          <label className="field-label">
-            Region
-            <select
-              value={region}
-              onChange={(event) => {
-                setRegion(event.target.value);
-                updatePlaybackFrame(0);
-              }}
-            >
-              {data.topology.map((item) => (
-                <option key={item.region} value={item.region}>
-                  {item.region}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <div className="playback-row">
-            <button className="primary-action playback-button" onClick={() => setIsPlaying((playing) => !playing)} disabled={!canPlay}>
-              <span>{isPlaying ? 'Pause' : 'Play'}</span>
-            </button>
-            <span className="timestamp-display">t={currentTime.toFixed(2)}s {timestampSource}</span>
-          </div>
-
-          <div className="frame-display">Frame {currentFrame + 1} / {totalFrames}</div>
-
-          <label className="field-label">
-            Frame
-            <input
-              type="range"
-              min="0"
-              max={totalFrames - 1}
-              step="1"
-              value={currentFrame}
-              onChange={(event) => {
-                const nextFrame = Number(event.target.value);
-                updatePlaybackFrame(nextFrame);
-              }}
-            />
-          </label>
-
-          <label className="field-label">
-            Speed: {speed.toFixed(2)}x
-            <input type="range" min="0.25" max="3" step="0.25" value={speed} onChange={(event) => setSpeed(Number(event.target.value))} />
-          </label>
-
-          <label className="field-label">
-            Epsilon: {epsilon.toFixed(2)}
-            <input type="range" min="0.05" max="1" step="0.01" value={epsilon} onChange={(event) => setEpsilon(Number(event.target.value))} />
-          </label>
-
-          {isProjectionStep && (
-            <div className="topology-projection-mode active">
-              <span>Projection</span>
-              <div className="topology-projection-toggle" role="group" aria-label="Projection mode">
-                {(['pca', 'umap'] as ProjectionMode[]).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    className={projectionMode === mode ? 'active' : ''}
-                    onClick={() => setProjectionMode(mode)}
-                    aria-pressed={projectionMode === mode}
-                  >
-                    {mode.toUpperCase()}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div ref={stateSignalStripRef} className={`topology-state-signal-strip${isStateStep ? ' active' : ''}`} aria-hidden={!isStateStep}>
-            <SignalTracePanel
-              channels={stateSignalChannels}
-              timeValues={timeValues}
-              color={color}
-              currentFrame={currentFrame}
-              className="topology-state-signal-traces"
-              showChannelLabels={false}
-            />
-            <span className="topology-state-coordinate-readout">{stateCoordinateText}</span>
-          </div>
-        </aside>
 
         {signalHandoff && signalHandoffBox && (
           <div

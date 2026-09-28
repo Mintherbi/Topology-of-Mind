@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import BrainScene from '../components/BrainScene';
 import DatasetSignalTimeline from '../components/DatasetSignalTimeline';
 import { getPublicAssetUrl, getPublicAssetUrlMap } from '../dataClient';
@@ -207,12 +207,67 @@ function DatasetSignalController({
 }
 
 export default function DatasetPage({ data }: DatasetPageProps) {
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const [selectedStimulusFamily, setSelectedStimulusFamily] = useState(data.stimuli[0]?.name ?? 'demo');
   const [selectedStimulusId, setSelectedStimulusId] = useState(data.stimuli[0]?.id ?? '');
   const [selectedRegion, setSelectedRegion] = useState('ALL');
   const [renderedUnitCount, setRenderedUnitCount] = useState(0);
   const [renderQuality, setRenderQuality] = useState<RenderQuality>(() => getInitialRenderQuality());
   const [highlightedSignalUnitIds, setHighlightedSignalUnitIds] = useState<string[]>([]);
+  const [sceneViewportOffset, setSceneViewportOffset] = useState({ x: 0, y: 0 });
+
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+
+    const updateSceneViewportOffset = () => {
+      if (window.innerWidth <= 860) {
+        setSceneViewportOffset((current) => current.x === 0 && current.y === 0 ? current : { x: 0, y: 0 });
+        return;
+      }
+
+      const leftStack = stage.querySelector<HTMLElement>('.dataset-left-stack');
+      const regionPanel = stage.querySelector<HTMLElement>('.dataset-region-select-panel');
+      const signalPanel = stage.querySelector<HTMLElement>('.dataset-signal-panel');
+      const topbar = document.querySelector<HTMLElement>('.topbar');
+      if (!leftStack || !regionPanel || !signalPanel) return;
+
+      const stageBounds = stage.getBoundingClientRect();
+      const leftBounds = leftStack.getBoundingClientRect();
+      const regionBounds = regionPanel.getBoundingClientRect();
+      const signalBounds = signalPanel.getBoundingClientRect();
+      const topbarBounds = topbar?.getBoundingClientRect();
+      const freeLeft = Math.max(leftBounds.right, regionBounds.right) + 24;
+      const freeRight = stageBounds.right - 24;
+      const freeTop = Math.max(stageBounds.top, topbarBounds?.bottom ?? stageBounds.top) + 16;
+      const freeBottom = signalBounds.top - 24;
+      if (freeRight <= freeLeft || freeBottom <= freeTop || stageBounds.width <= 0 || stageBounds.height <= 0) return;
+
+      const x = ((freeLeft + freeRight) / 2 - (stageBounds.left + stageBounds.width / 2)) / stageBounds.width;
+      const y = ((freeTop + freeBottom) / 2 - (stageBounds.top + stageBounds.height / 2)) / stageBounds.height;
+      setSceneViewportOffset((current) =>
+        Math.abs(current.x - x) < 0.0001 && Math.abs(current.y - y) < 0.0001 ? current : { x, y }
+      );
+    };
+
+    const observedElements = [
+      stage,
+      stage.querySelector<HTMLElement>('.dataset-left-stack'),
+      stage.querySelector<HTMLElement>('.dataset-region-select-panel'),
+      stage.querySelector<HTMLElement>('.dataset-signal-panel'),
+      document.querySelector<HTMLElement>('.topbar')
+    ].filter((element): element is HTMLElement => element !== null);
+    const resizeObserver = new ResizeObserver(updateSceneViewportOffset);
+    observedElements.forEach((element) => resizeObserver.observe(element));
+    window.addEventListener('resize', updateSceneViewportOffset);
+    updateSceneViewportOffset();
+
+    return () => {
+      resizeObserver.disconnect();
+      window.removeEventListener('resize', updateSceneViewportOffset);
+    };
+  }, []);
+
   const updateHighlightedSignalUnitIds = useCallback((unitIds: string[]) => {
     setHighlightedSignalUnitIds((currentIds) => {
       const unchanged = currentIds.length === unitIds.length && currentIds.every((unitId, index) => unitId === unitIds[index]);
@@ -290,7 +345,7 @@ export default function DatasetPage({ data }: DatasetPageProps) {
 
   return (
     <section className="dataset-page">
-      <div className="dataset-stage">
+      <div ref={stageRef} className="dataset-stage">
         <div className="dataset-scene-layer">
           <BrainScene
             units={data.units}
@@ -304,6 +359,8 @@ export default function DatasetPage({ data }: DatasetPageProps) {
             regionModelUrls={regionModelUrls}
             sceneScale={1.95}
             sceneOffsetY={0.08}
+            sceneViewportOffsetX={sceneViewportOffset.x}
+            sceneViewportOffsetY={sceneViewportOffset.y}
             focusOnUnitCluster
             emphasizeRelevantProbes
             autoRotate={false}

@@ -176,9 +176,9 @@ export function SignalTracePanel({
         {channelLayouts.map((layout) => (
           <g key={layout.channel.label} className="bridge-channel">
             {showChannelLabels && <text x="14" y={layout.labelY} className="bridge-channel-label">{layout.channel.label}</text>}
-            <path d={layout.path} fill="none" stroke={layout.color} strokeWidth="1.55" strokeLinecap="round" strokeLinejoin="round" opacity="0.86" />
+            <path className="signal-trace-line" d={layout.path} fill="none" stroke={layout.color} strokeWidth="1.55" strokeLinecap="round" strokeLinejoin="round" opacity="0.86" />
             <path d={`${layout.path} L${width - 20},${layout.baselineY.toFixed(1)} L${labelWidth},${layout.baselineY.toFixed(1)} Z`} fill={layout.color} opacity="0.04" />
-            {layout.activePoint && <circle cx={layout.activePoint.x} cy={layout.activePoint.y} r="3.6" fill={layout.color} stroke="#ffffff" strokeWidth="1.2" />}
+            {layout.activePoint && <circle className="signal-active-point" cx={layout.activePoint.x} cy={layout.activePoint.y} r="3.6" fill={layout.color} stroke="#ffffff" strokeWidth="1.2" />}
           </g>
         ))}
         {playheadX !== null && <line className="trace-playhead" x1={playheadX} y1={topPadding - 8} x2={playheadX} y2={height - bottomPadding + 8} stroke={color} strokeWidth="1.15" />}

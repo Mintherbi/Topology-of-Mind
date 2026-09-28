@@ -30,6 +30,8 @@ interface BrainSceneProps {
   sceneScale?: number;
   sceneOffsetX?: number;
   sceneOffsetY?: number;
+  sceneViewportOffsetX?: number;
+  sceneViewportOffsetY?: number;
   sceneOverscan?: number;
   sceneOverscanX?: number;
   sceneOverscanY?: number;
@@ -193,6 +195,8 @@ function BrainScene({
   sceneScale = 1,
   sceneOffsetX = 0,
   sceneOffsetY = 0,
+  sceneViewportOffsetX = 0,
+  sceneViewportOffsetY = 0,
   sceneOverscan = 0,
   sceneOverscanX,
   sceneOverscanY,
@@ -280,13 +284,19 @@ function BrainScene({
     const rotatingGroup = new THREE.Group();
     const scaledSceneScale = (effectiveQuality === 'high' ? 1.08 : 1) * sceneScale;
     rotatingGroup.scale.setScalar(scaledSceneScale);
+    let viewportOffsetWorldX = 0;
+    let viewportOffsetWorldY = 0;
     const applySceneFocus = () => {
       if (!focusOnUnitCluster) {
-        rotatingGroup.position.set(sceneOffsetX, sceneOffsetY, 0);
+        rotatingGroup.position.set(sceneOffsetX + viewportOffsetWorldX, sceneOffsetY + viewportOffsetWorldY, 0);
         return;
       }
       const rotatedFocus = focusCenter.clone().applyEuler(rotatingGroup.rotation).multiplyScalar(scaledSceneScale);
-      rotatingGroup.position.set(sceneOffsetX - rotatedFocus.x, sceneOffsetY - rotatedFocus.y, 0);
+      rotatingGroup.position.set(
+        sceneOffsetX + viewportOffsetWorldX - rotatedFocus.x,
+        sceneOffsetY + viewportOffsetWorldY - rotatedFocus.y,
+        0
+      );
     };
     applySceneFocus();
     scene.add(rotatingGroup);
@@ -579,6 +589,11 @@ function BrainScene({
       camera.aspect = renderWidth / renderHeight;
       camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(baseCameraFov) / 2) * (renderHeight / height)));
       camera.updateProjectionMatrix();
+      const visibleWorldHeight = 2 * camera.position.z * Math.tan(THREE.MathUtils.degToRad(baseCameraFov) / 2);
+      const visibleWorldWidth = visibleWorldHeight * (width / height);
+      viewportOffsetWorldX = sceneViewportOffsetX * visibleWorldWidth;
+      viewportOffsetWorldY = -sceneViewportOffsetY * visibleWorldHeight;
+      applySceneFocus();
       renderer.setSize(renderWidth, renderHeight, false);
       renderer.domElement.style.position = 'absolute';
       renderer.domElement.style.left = `${-overscanX}px`;
@@ -663,7 +678,7 @@ function BrainScene({
       renderer.forceContextLoss();
       renderer.domElement.remove();
     };
-  }, [anatomyOpacity, autoReduceQuality, autoRotate, brainModelUrl, compact, effectiveQuality, effectiveRegionModelUrls, emphasizeRelevantProbes, enableUnitHover, focusCenter, focusOnUnitCluster, hideFallbackShellOnModelLoad, sceneOffsetX, sceneOffsetY, sceneOverscan, sceneOverscanX, sceneOverscanY, sceneProbeTracks, sceneScale, settings, settings.cameraZ, settings.loadModel, settings.pixelRatio, settings.pointSize, settings.shellSegments, unitPointScale, visibleProbeIds, visibleUnits, webglFailed]);
+  }, [anatomyOpacity, autoReduceQuality, autoRotate, brainModelUrl, compact, effectiveQuality, effectiveRegionModelUrls, emphasizeRelevantProbes, enableUnitHover, focusCenter, focusOnUnitCluster, hideFallbackShellOnModelLoad, sceneOffsetX, sceneOffsetY, sceneOverscan, sceneOverscanX, sceneOverscanY, sceneProbeTracks, sceneScale, sceneViewportOffsetX, sceneViewportOffsetY, settings, settings.cameraZ, settings.loadModel, settings.pixelRatio, settings.pointSize, settings.shellSegments, unitPointScale, visibleProbeIds, visibleUnits, webglFailed]);
 
   if (webglFailed) {
     return (
