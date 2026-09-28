@@ -433,13 +433,39 @@ export default function TopologyPage({ data }: TopologyPageProps) {
   return (
     <section className="topology-page">
       <div className="topology-stage">
-        <div className="topology-left-rail">
-          <div className="section-heading compact tab-stage-heading topology-stage-heading">
-            <p className="eyebrow">From spikes to shape</p>
-            <h1>Topology</h1>
-            <p>Move through neural traces, state-space geometry, complexes, and region-specific topological coordinates.</p>
-          </div>
+        <div className="section-heading compact tab-stage-heading topology-stage-heading">
+          <p className="eyebrow">From spikes to shape</p>
+          <h1>Topology</h1>
+          <p>Move through neural traces, state-space geometry, complexes, and region-specific topological coordinates.</p>
+        </div>
 
+        <div className="main-visual-panel topology-visual-panel">
+          <div className="topology-scene-layer">
+            <TopologyMorphScene
+              layouts={topologyLayouts}
+              activeStep={activeStepKey}
+              currentFrame={currentFrame}
+              color={color}
+              stateCoordinateText={stateCoordinateText}
+              transitionDurationMs={MORPH_TRANSITION_MS}
+              className="topology-morph-scene"
+            />
+            <div ref={signalOverlayRef} className={`topology-signal-overlay${activeStepKey === 'signal' ? ' active' : ''}`} aria-hidden={activeStepKey !== 'signal'}>
+              <SignalTracePanel channels={signalChannels} timeValues={timeValues} color={color} currentFrame={currentFrame} className="topology-signal-traces" />
+            </div>
+          </div>
+        </div>
+
+        <TopologyStepAxis
+          steps={steps}
+          activeStep={activeStep}
+          isTransitioning={isTransitioning}
+          onStepChange={navigateToStep}
+          onPrevious={() => navigateToStep(activeStep - 1)}
+          onNext={() => navigateToStep(activeStep + 1)}
+        />
+
+        <div className="topology-left-rail">
           <aside className={`tool-panel topology-playback-panel${isStateStep ? ' state-signal-active' : ''}`} aria-label="Topology playback controls">
             <div className="panel-title">
               <span>Playback controls</span>
@@ -528,23 +554,6 @@ export default function TopologyPage({ data }: TopologyPageProps) {
           </aside>
         </div>
 
-        <div className="main-visual-panel topology-visual-panel">
-          <div className="topology-scene-layer">
-            <TopologyMorphScene
-              layouts={topologyLayouts}
-              activeStep={activeStepKey}
-              currentFrame={currentFrame}
-              color={color}
-              stateCoordinateText={stateCoordinateText}
-              transitionDurationMs={MORPH_TRANSITION_MS}
-              className="topology-morph-scene"
-            />
-            <div ref={signalOverlayRef} className={`topology-signal-overlay${activeStepKey === 'signal' ? ' active' : ''}`} aria-hidden={activeStepKey !== 'signal'}>
-              <SignalTracePanel channels={signalChannels} timeValues={timeValues} color={color} currentFrame={currentFrame} className="topology-signal-traces" />
-            </div>
-          </div>
-        </div>
-
         {signalHandoff && signalHandoffBox && (
           <div
             className={`topology-signal-handoff ${signalHandoff.phase}`}
@@ -590,14 +599,6 @@ export default function TopologyPage({ data }: TopologyPageProps) {
           </aside>
         )}
 
-        <TopologyStepAxis
-          steps={steps}
-          activeStep={activeStep}
-          isTransitioning={isTransitioning}
-          onStepChange={navigateToStep}
-          onPrevious={() => navigateToStep(activeStep - 1)}
-          onNext={() => navigateToStep(activeStep + 1)}
-        />
       </div>
     </section>
   );

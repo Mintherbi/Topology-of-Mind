@@ -643,6 +643,27 @@ export default function EncodingPage({ data }: EncodingPageProps) {
       </div>
 
       <div className="encoding-grid">
+        <div className="main-visual-panel encoding-brain">
+          <BrainScene
+            units={data.units}
+            probeTracks={data.probeTracks}
+            selectedRegion={activeRegion}
+            stimulusKey={stimulusKey}
+            renderQuality="balanced"
+            brainModelUrl={brainModelUrl}
+            regionModelUrls={regionModelUrls}
+            regionActivity={regionActivity}
+            sceneScale={1.5}
+            sceneOffsetY={0.28}
+            sceneOverscanX={0.02}
+            sceneOverscanY={0.3}
+            hideFallbackShellOnModelLoad
+          />
+          <div className="scene-overlay top-left">
+            <strong>{activeRegion} encoding response</strong>
+          </div>
+        </div>
+
         <div className="encoding-left-stack">
           <aside className="tool-panel upload-panel">
             <div className="panel-title">
@@ -729,28 +750,6 @@ export default function EncodingPage({ data }: EncodingPageProps) {
             {inputMode === 'upload' && predictionError ? <small className="encoding-inline-error">{predictionError}</small> : null}
           </aside>
         </div>
-
-        <div className="main-visual-panel encoding-brain">
-          <BrainScene
-            units={data.units}
-            probeTracks={data.probeTracks}
-            selectedRegion={activeRegion}
-            stimulusKey={stimulusKey}
-            renderQuality="balanced"
-            brainModelUrl={brainModelUrl}
-            regionModelUrls={regionModelUrls}
-            regionActivity={regionActivity}
-            sceneScale={1.5}
-            sceneOffsetY={0.28}
-            sceneOverscanX={0.02}
-            sceneOverscanY={0.3}
-            hideFallbackShellOnModelLoad
-          />
-          <div className="scene-overlay top-left">
-            <strong>{activeRegion} encoding response</strong>
-          </div>
-        </div>
-
       </div>
 
       {topologyAtlas.length > 0 && (

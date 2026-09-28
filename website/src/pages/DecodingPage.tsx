@@ -205,7 +205,7 @@ export default function DecodingPage({ data }: DecodingPageProps) {
   };
 
   return (
-    <section className="page-content decoding-page">
+    <section className="page-content decoding-page" data-scroll-container="decoding">
       <div className="section-heading compact tab-stage-heading">
         <p className="eyebrow">Coordinate to image</p>
         <h1>Decoding</h1>

@@ -346,6 +346,15 @@ export default function DatasetPage({ data }: DatasetPageProps) {
   return (
     <section className="dataset-page">
       <div ref={stageRef} className="dataset-stage">
+        <div className="section-heading compact tab-stage-heading dataset-stage-heading">
+          <p className="eyebrow">Allen visual coding Neuropixels dataset</p>
+          <h1>Dataset</h1>
+          <p>
+            Explore visual stimuli, Neuropixels probe geometry, and unit activity as a public-facing explanation of the
+            neural recording pipeline.
+          </p>
+        </div>
+
         <div className="dataset-scene-layer">
           <BrainScene
             units={data.units}
@@ -373,15 +382,6 @@ export default function DatasetPage({ data }: DatasetPageProps) {
         </div>
 
         <div className="dataset-left-stack">
-          <div className="section-heading compact tab-stage-heading dataset-stage-heading">
-            <p className="eyebrow">Allen visual coding Neuropixels dataset</p>
-            <h1>Dataset</h1>
-            <p>
-              Explore visual stimuli, Neuropixels probe geometry, and unit activity as a public-facing explanation of the
-              neural recording pipeline.
-            </p>
-          </div>
-
           <aside className="tool-panel stimulus-panel dataset-stimulus-stack">
             <SelectedStimulusPreview stimulus={selectedStimulus} />
 

@@ -180,6 +180,22 @@
   font-weight: 760;
 }
 
+@media (min-width: 861px) {
+  .topology-stage > .topology-stage-heading {
+    position: absolute;
+    top: var(--analysis-title-top);
+    left: var(--analysis-page-inset);
+    z-index: 8;
+    width: var(--topology-left-width);
+    margin: 0 !important;
+  }
+
+  .topology-left-rail {
+    top: calc(var(--analysis-title-top) + 120px);
+    grid-template-rows: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 1120px) {
   .topology-stage {
     --topology-rail-gap: 16px;
@@ -246,5 +262,51 @@
 
   .topology-axis-label {
     font-size: 0.58rem;
+  }
+}
+
+@media (max-width: 860px) {
+  .topology-stage .topology-stage-heading {
+    position: relative;
+    inset: auto;
+    display: grid !important;
+    order: 1;
+    width: 100%;
+    padding: 0;
+    background: transparent;
+  }
+
+  .topology-stage .topology-stage-heading > p:not(.eyebrow) {
+    display: block;
+  }
+
+  .topology-left-rail {
+    position: static;
+    inset: auto;
+    z-index: auto;
+    display: contents;
+    width: auto;
+    min-height: 0;
+    pointer-events: auto;
+  }
+
+  .topology-playback-panel,
+  .topology-playback-panel.state-signal-active {
+    position: relative;
+    inset: auto;
+    order: 4;
+    width: 100%;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .topology-playback-panel select {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 680px) {
+  .topology-left-rail::before {
+    content: none;
   }
 }

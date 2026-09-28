@@ -31,6 +31,7 @@ function renderPage(activeTab: AppTab, data: SiteData) {
 export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('HOME');
   const [data, setData] = useState<SiteData>(fallbackSiteData);
+  const [isTopbarHidden, setIsTopbarHidden] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -44,15 +45,82 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    const mobileQuery = window.matchMedia('(max-width: 860px)');
+    const scrollTarget = activeTab === 'DECODING'
+      ? document.querySelector<HTMLElement>('[data-scroll-container="decoding"]')
+      : window;
+    if (!scrollTarget) return;
+
+    const getScrollTop = () => scrollTarget instanceof HTMLElement ? scrollTarget.scrollTop : window.scrollY;
+    let lastScrollTop = getScrollTop();
+    let accumulatedDistance = 0;
+    let scrollDirection = 0;
+
+    const handleScroll = () => {
+      if (!mobileQuery.matches) {
+        setIsTopbarHidden(false);
+        return;
+      }
+
+      const scrollTop = getScrollTop();
+      const delta = scrollTop - lastScrollTop;
+      const nextDirection = Math.sign(delta);
+      if (nextDirection !== 0) {
+        accumulatedDistance = nextDirection === scrollDirection
+          ? accumulatedDistance + Math.abs(delta)
+          : Math.abs(delta);
+        scrollDirection = nextDirection;
+      }
+
+      if (scrollTop <= 8) {
+        setIsTopbarHidden(false);
+        accumulatedDistance = 0;
+      } else if (accumulatedDistance > 6) {
+        setIsTopbarHidden(scrollDirection > 0);
+        accumulatedDistance = 0;
+      }
+      lastScrollTop = scrollTop;
+    };
+
+    const handleBreakpointChange = () => {
+      if (!mobileQuery.matches) setIsTopbarHidden(false);
+    };
+
+    scrollTarget.addEventListener('scroll', handleScroll, { passive: true });
+    mobileQuery.addEventListener('change', handleBreakpointChange);
+    return () => {
+      scrollTarget.removeEventListener('scroll', handleScroll);
+      mobileQuery.removeEventListener('change', handleBreakpointChange);
+    };
+  }, [activeTab]);
+
+  const navigateToTab = (tab: AppTab) => {
+    setIsTopbarHidden(false);
+    setActiveTab(tab);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+    window.requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>('[data-scroll-container="decoding"]')?.scrollTo({ top: 0, behavior: 'auto' });
+    });
+  };
+
   return (
     <div className={`app-shell app-tab-${activeTab.toLowerCase()}`}>
-      <header className="topbar">
+      <header className={`topbar${isTopbarHidden ? ' topbar-hidden' : ''}`}>
+        <button
+          type="button"
+          className="mobile-brand"
+          onClick={() => navigateToTab('HOME')}
+          aria-current={activeTab === 'HOME' ? 'page' : undefined}
+        >
+          Topology of Mind
+        </button>
         <nav className="tab-nav" aria-label="Primary navigation">
           {tabs.map((id) => (
             <button
               key={id}
-              className={`tab-button ${activeTab === id ? 'active' : ''}`}
-              onClick={() => setActiveTab(id)}
+              className={`tab-button${id === 'HOME' ? ' tab-button-home' : ''}${activeTab === id ? ' active' : ''}`}
+              onClick={() => navigateToTab(id)}
               aria-current={activeTab === id ? 'page' : undefined}
               title={id}
             >
