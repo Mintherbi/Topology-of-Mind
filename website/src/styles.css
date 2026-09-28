@@ -6438,6 +6438,11 @@ button.region-bar-row.active {
   max-height: 100%;
 }
 
+.app-shell.app-tab-home .home-page {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
 .dataset-page,
 .dataset-stage,
 .topology-page,
