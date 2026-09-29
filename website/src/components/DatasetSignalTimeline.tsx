@@ -5,7 +5,7 @@ import type { BrainUnit, StimulusCondition, UnitSignalTrace } from '../types';
 const MAX_VISIBLE_SIGNALS = 24;
 const FALLBACK_SIGNAL_SAMPLES = 96;
 const SVG_WIDTH = 1800;
-const LABEL_WIDTH = 126;
+const LABEL_WIDTH = 72;
 const RIGHT_PADDING = 16;
 const TOP_PADDING = 16;
 const BOTTOM_PADDING = 10;
@@ -26,7 +26,6 @@ interface DatasetSignalTimelineProps {
 
 interface SignalRow {
   unitId: string;
-  label: string;
   region: string;
   color: string;
   values: number[];
@@ -67,11 +66,6 @@ function generatedSignal(unit: BrainUnit, stimulus: StimulusCondition | undefine
   });
 }
 
-function formatUnitLabel(unitId: string): string {
-  if (unitId.length <= 10) return unitId;
-  return unitId.slice(-9);
-}
-
 function rowsFromTrace(trace: UnitSignalTrace | undefined, units: BrainUnit[], selectedRegion: string): SignalRow[] {
   if (!trace?.units.length) return [];
   const unitMap = new Map(units.map((unit) => [unit.id, unit]));
@@ -83,7 +77,6 @@ function rowsFromTrace(trace: UnitSignalTrace | undefined, units: BrainUnit[], s
       const meanRate = series.meanRate ?? values.reduce((sum, value) => sum + value, 0) / Math.max(values.length, 1);
       return {
         unitId: series.unitId,
-        label: series.label ?? formatUnitLabel(series.unitId),
         region: unit?.region ?? series.region,
         color: REGION_COLORS[unit?.region ?? series.region] ?? REGION_COLORS.Other,
         values,
@@ -102,7 +95,6 @@ function generatedRows(units: BrainUnit[], stimulus: StimulusCondition | undefin
     .slice(0, MAX_VISIBLE_SIGNALS)
     .map((unit) => ({
       unitId: unit.id,
-      label: formatUnitLabel(unit.id),
       region: unit.region,
       color: REGION_COLORS[unit.region] ?? REGION_COLORS.Other,
       values: generatedSignal(unit, stimulus),
@@ -173,24 +165,26 @@ export default function DatasetSignalTimeline({
   return (
     <section className="dataset-signal-panel" aria-label="Selected stimulus unit signals">
       <div className="dataset-signal-header">
-        <button className="secondary-action dataset-signal-play" onClick={onTogglePlayback} aria-label={isPlaying ? 'Pause unit signal playback' : 'Play unit signal playback'} title={isPlaying ? 'Pause' : 'Play'}>
-          <span>{isPlaying ? 'Pause' : 'Play'}</span>
-        </button>
         <div className="dataset-signal-title">
           <strong>Unit signals</strong>
           <span>
             {rows.length} units | {signalSource} | streaming | t={activeTime.toFixed(2)}s
           </span>
         </div>
-        <input
-          className="dataset-signal-scrubber"
-          type="range"
-          min="0"
-          max={Math.max(frameCount - 1, 0)}
-          value={safeFrame}
-          onChange={(event) => onFrameChange(Number(event.currentTarget.value))}
-          aria-label="Unit signal playback frame"
-        />
+        <div className="dataset-signal-controls">
+          <button className="secondary-action dataset-signal-play" onClick={onTogglePlayback} aria-label={isPlaying ? 'Pause unit signal playback' : 'Play unit signal playback'} title={isPlaying ? 'Pause' : 'Play'}>
+            <span>{isPlaying ? 'Pause' : 'Play'}</span>
+          </button>
+          <input
+            className="dataset-signal-scrubber"
+            type="range"
+            min="0"
+            max={Math.max(frameCount - 1, 0)}
+            value={safeFrame}
+            onChange={(event) => onFrameChange(Number(event.currentTarget.value))}
+            aria-label="Unit signal playback frame"
+          />
+        </div>
       </div>
 
       <svg viewBox={`0 0 ${SVG_WIDTH} ${chartHeight}`} preserveAspectRatio="none" className="dataset-signal-svg dataset-signal-heatmap" role="img" aria-label="Streaming unit firing-rate heatmap for selected stimulus">
@@ -211,7 +205,6 @@ export default function DatasetSignalTimeline({
               <rect className="dataset-signal-row-hitbox" x="0" y={top - 2} width={SVG_WIDTH} height={laneHeight + 4} rx="4" />
               <circle cx="12" cy={top + laneHeight * 0.5} r="2.2" fill={row.color} />
               <text x="22" y={top + laneHeight * 0.5 + 2.3}>{row.region}</text>
-              <text x="70" y={top + laneHeight * 0.5 + 2.3}>{row.label}</text>
               {Array.from({ length: columnCount }, (_, columnIndex) => {
                 const frameIndex = wrappedFrameIndex(safeFrame, columnIndex, columnCount, frameCount);
                 const value = normalized[frameIndex % Math.max(normalized.length, 1)] ?? 0;

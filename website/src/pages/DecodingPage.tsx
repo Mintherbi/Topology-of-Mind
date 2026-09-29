@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { TopologyStatePlot } from '../components/Charts';
+import DecodingCoordinateSelector from '../components/DecodingCoordinateSelector';
 import { generateClientDecoding } from '../clientInference';
 import { getApiBaseUrl, getPublicAssetUrl } from '../dataClient';
 import { REGION_COLORS } from '../fallbackData';
@@ -42,37 +42,8 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-function mapUnitToRange(value: number, dimension: DecodingConditionDimension): number {
-  const unitValue = clamp(value, -1, 1);
-  return dimension.min + ((unitValue + 1) / 2) * (dimension.max - dimension.min);
-}
-
 function dimensionPrecision(dimension: DecodingConditionDimension): number {
   return Math.abs(dimension.max - dimension.min) < 0.05 ? 5 : 2;
-}
-
-function dimensionStep(dimension: DecodingConditionDimension): number {
-  return Math.abs(dimension.max - dimension.min) < 0.05 ? 0.0001 : 0.01;
-}
-
-function dimensionUnitValue(dimension: DecodingConditionDimension, value: number): number {
-  const span = dimension.max - dimension.min || 1;
-  return clamp((value - dimension.min) / span, 0, 1);
-}
-
-function topologyFrameForGroup(group: DecodingConditionGroup, pointsLength: number, values: Record<string, number>): number | undefined {
-  if (pointsLength <= 0 || group.dimensions.length === 0) return undefined;
-  let unitValue = 0.5;
-  if (group.policy === 'circular' && group.dimensions.length >= 2) {
-    const sinValue = values[group.dimensions[0].id] ?? group.dimensions[0].defaultValue;
-    const cosValue = values[group.dimensions[1].id] ?? group.dimensions[1].defaultValue;
-    const theta = Math.atan2(sinValue, cosValue);
-    unitValue = (theta < 0 ? theta + Math.PI * 2 : theta) / (Math.PI * 2);
-  } else {
-    const firstDimension = group.dimensions[0];
-    unitValue = dimensionUnitValue(firstDimension, values[firstDimension.id] ?? firstDimension.defaultValue);
-  }
-  return Math.round(unitValue * Math.max(pointsLength - 1, 0));
 }
 
 function formatNumber(value: number | null | undefined, digits = 3, suffix = ''): string {
@@ -123,10 +94,19 @@ export default function DecodingPage({ data }: DecodingPageProps) {
     return Object.fromEntries(columns.map((column) => [column, values[column] ?? model?.defaultCoordinates?.[column] ?? 0]));
   }, [groups, model, values]);
 
-  const updateDimension = (group: DecodingConditionGroup, dimension: DecodingConditionDimension, nextValue: number) => {
+  const updateGroupValues = (group: DecodingConditionGroup, updates: Record<string, number>) => {
     setSelectedRegion(group.region);
     setLiveImage(null);
-    setValues((current) => ({ ...current, [dimension.id]: clamp(nextValue, dimension.min, dimension.max) }));
+    setValues((current) => {
+      const next = { ...current };
+      group.dimensions.forEach((dimension) => {
+        const nextValue = updates[dimension.id];
+        if (typeof nextValue === 'number' && Number.isFinite(nextValue)) {
+          next[dimension.id] = clamp(nextValue, dimension.min, dimension.max);
+        }
+      });
+      return next;
+    });
   };
 
   const resetValues = () => {
@@ -134,27 +114,6 @@ export default function DecodingPage({ data }: DecodingPageProps) {
     setLiveImage(null);
     setGenerationError(null);
     setGenerationSeed(1);
-  };
-
-  const handleTopologyClick = (group: DecodingConditionGroup, event: React.MouseEvent<HTMLButtonElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    const x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-    const y = ((event.clientY - rect.top) / rect.height) * 2 - 1;
-    const dimensions = group.dimensions;
-    if (dimensions.length === 0) return;
-    setSelectedRegion(group.region);
-    setLiveImage(null);
-    setValues((current) => {
-      const next = { ...current };
-      if (group.policy === 'circular' && dimensions.length >= 2) {
-        next[dimensions[0].id] = clamp(x, dimensions[0].min, dimensions[0].max);
-        next[dimensions[1].id] = clamp(-y, dimensions[1].min, dimensions[1].max);
-      } else {
-        next[dimensions[0].id] = mapUnitToRange(x, dimensions[0]);
-        if (dimensions[1]) next[dimensions[1].id] = mapUnitToRange(-y, dimensions[1]);
-      }
-      return next;
-    });
   };
 
   const handleGenerate = async () => {
@@ -266,8 +225,6 @@ export default function DecodingPage({ data }: DecodingPageProps) {
             const region = group.region;
             const topology = data.topology.find((item) => item.region === region);
             const color = REGION_COLORS[region] ?? REGION_COLORS.Other;
-            const topologyLength = Math.max(topology?.trajectory?.length ?? 0, topology?.points.length ?? 0);
-            const currentFrame = topologyFrameForGroup(group, topologyLength, values);
             return (
               <article className={`decoding-topology-region-card ${region === selectedRegion ? 'active' : ''}`} key={region}>
                 <div className="decoding-topology-region-meta">
@@ -276,33 +233,15 @@ export default function DecodingPage({ data }: DecodingPageProps) {
                     <strong>{region}</strong>
                     <small>{group.policy.replaceAll('_', ' ')}</small>
                   </div>
-                  <div className="decoding-topology-sliders">
-                    {group.dimensions.map((dimension) => (
-                      <label className="field-label" key={dimension.id}>
-                        {dimension.label}: {formatNumber(values[dimension.id] ?? dimension.defaultValue, dimensionPrecision(dimension))}
-                        <input
-                          type="range"
-                          min={dimension.min}
-                          max={dimension.max}
-                          step={dimensionStep(dimension)}
-                          value={values[dimension.id] ?? dimension.defaultValue}
-                          onChange={(event) => updateDimension(group, dimension, Number(event.target.value))}
-                        />
-                      </label>
-                    ))}
-                  </div>
                 </div>
-                <button className="decoding-topology-map" onClick={(event) => handleTopologyClick(group, event)}>
-                  <TopologyStatePlot
-                    points={topology?.points ?? []}
-                    trajectory={topology?.trajectory ?? []}
-                    policy={topology?.policy ?? group.policy}
-                    region={region}
-                    color={color}
-                    currentFrame={currentFrame}
-                  />
-                  <span>select state</span>
-                </button>
+                <DecodingCoordinateSelector
+                  group={group}
+                  values={values}
+                  points={topology?.points ?? []}
+                  trajectory={topology?.trajectory ?? []}
+                  color={color}
+                  onChange={(updates) => updateGroupValues(group, updates)}
+                />
               </article>
             );
           })}

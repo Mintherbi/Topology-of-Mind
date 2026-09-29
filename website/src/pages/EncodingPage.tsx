@@ -1,11 +1,11 @@
 import { ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import BrainScene from '../components/BrainScene';
-import TopologyMorphScene from '../components/TopologyMorphScene';
+import EncodingCoordinatePlot from '../components/EncodingCoordinatePlot';
 import { runClientEncoding } from '../clientInference';
 import { getApiBaseUrl, getPublicAssetUrl, getPublicAssetUrlMap } from '../dataClient';
 import { REGION_COLORS } from '../fallbackData';
 import type { EncodingCustomPrediction, EncodingInferenceResponse, EncodingMetric, EncodingPredictionSample, Point3D, SiteData, TopologyFrame, TopologyRegion } from '../types';
-import { buildTopologyStepLayouts, type StepLayout } from '../utils/topologyLayouts';
+import { buildTopologyPolicyLayout } from '../utils/topologyLayouts';
 
 interface EncodingPageProps {
   data: SiteData;
@@ -13,7 +13,6 @@ interface EncodingPageProps {
 
 const MAX_ENCODING_TOPOLOGY_POINTS = 220;
 const TOPOLOGY_DISTRIBUTION_BINS = 14;
-const COORDINATE_DISTRIBUTION_BINS = 10;
 const ALLEN_REGION_MODEL_URLS: Record<string, string> = {
   VISp: '/models/allen_ccf/VISp_385.obj',
   VISl: '/models/allen_ccf/VISl_409.obj',
@@ -42,10 +41,8 @@ interface TopologyDistributionSummary {
 
 interface EncodingTopologyAtlasItem {
   topology: TopologyRegion;
-  layouts: Record<string, StepLayout>;
   distribution: TopologyDistributionSummary;
   color: string;
-  currentFrame: number;
 }
 
 interface LiveEncodingSource {
@@ -63,17 +60,9 @@ interface TopologyCoordinateReadoutItem {
   value: number;
 }
 
-interface CoordinateDistributionBin {
-  start: number;
-  end: number;
-  probability: number;
-}
-
 interface CoordinateAxisDistributionSummary extends TopologyCoordinateReadoutItem {
   min: number;
   max: number;
-  bins: CoordinateDistributionBin[];
-  peakProbability: number;
 }
 
 function formatNumber(value: number | null | undefined, digits = 3): string {
@@ -158,66 +147,6 @@ function summarizeTopologyDistribution(values: number[], binCount = TOPOLOGY_DIS
   };
 }
 
-function CoordinateAxisDistributionCharts({ axes, color }: { axes: CoordinateAxisDistributionSummary[]; color: string }) {
-  const width = 260;
-  const height = 42;
-  const paddingX = 6;
-  const paddingTop = 5;
-  const paddingBottom = 8;
-  const chartHeight = height - paddingTop - paddingBottom;
-  const chartWidth = width - paddingX * 2;
-
-  return (
-    <div className="encoding-coordinate-distributions" aria-label="Coordinate axis probability distributions">
-      {axes.map((axis) => {
-        const maxProbability = Math.max(axis.peakProbability, 1 / Math.max(axis.bins.length, 1));
-        const barGap = 2;
-        const barWidth = (chartWidth - barGap * (axis.bins.length - 1)) / Math.max(axis.bins.length, 1);
-        const markerX = paddingX + ((axis.value - axis.min) / (axis.max - axis.min || 1)) * chartWidth;
-        return (
-          <div className="encoding-coordinate-distribution-row" key={axis.id}>
-            <span>{axis.label}</span>
-            <svg viewBox={`0 0 ${width} ${height}`} className="encoding-coordinate-distribution" role="img" aria-label={`${axis.label} probability distribution`}>
-              {axis.bins.map((bin, index) => {
-                const barHeight = (bin.probability / maxProbability) * chartHeight;
-                const x = paddingX + index * (barWidth + barGap);
-                const y = height - paddingBottom - barHeight;
-                return <rect key={`${axis.id}-${bin.start}`} x={x} y={y} width={barWidth} height={barHeight} rx="2" style={{ '--bar-color': color } as React.CSSProperties} />;
-              })}
-              <line className="coordinate-live-marker" x1={markerX} x2={markerX} y1={paddingTop - 2} y2={height - paddingBottom + 4} />
-            </svg>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-function StaticTopologyPreview({ layout, color, region }: { layout: StepLayout; color: string; region: string }) {
-  const points = sampleEvenly(layout.points, 48);
-  const xs = points.map((point) => point.x);
-  const ys = points.map((point) => point.y);
-  const minX = Math.min(...xs, -1);
-  const maxX = Math.max(...xs, 1);
-  const minY = Math.min(...ys, -1);
-  const maxY = Math.max(...ys, 1);
-  const width = 240;
-  const height = 150;
-  const padding = 18;
-  const scaleX = (value: number) => padding + ((value - minX) / (maxX - minX || 1)) * (width - padding * 2);
-  const scaleY = (value: number) => height - padding - ((value - minY) / (maxY - minY || 1)) * (height - padding * 2);
-  const path = points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${scaleX(point.x).toFixed(1)} ${scaleY(point.y).toFixed(1)}`).join(' ');
-
-  return (
-    <svg className="encoding-topology-static-map" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${region} topology preview`}>
-      <path d={path} style={{ '--topology-preview-color': color } as React.CSSProperties} />
-      {points.map((point, index) => (
-        <circle key={`${region}-${index}`} cx={scaleX(point.x)} cy={scaleY(point.y)} r={index === points.length - 1 ? 3.4 : 2.1} style={{ '--topology-preview-color': color } as React.CSSProperties} />
-      ))}
-    </svg>
-  );
-}
-
 function coordinateEnergy(prediction: EncodingCustomPrediction | undefined): number {
   if (!prediction?.coordinates.length) return 0;
   const values = prediction.coordinates.map((coordinate) => Math.abs(Number(coordinate.value))).filter((value) => Number.isFinite(value));
@@ -240,14 +169,6 @@ function coordinateLabelForPolicy(policy: string, id: string, fallback: string):
     if (normalizedId === 'theta_deg') return 'theta deg';
   }
   return fallback || id;
-}
-
-function formatCoordinateValue(value: number): string {
-  const absoluteValue = Math.abs(value);
-  if (absoluteValue >= 10) return value.toFixed(1);
-  if (absoluteValue >= 1) return value.toFixed(2);
-  if (absoluteValue >= 0.01) return value.toFixed(3);
-  return value.toFixed(4);
 }
 
 function topologyCoordinateReadout(
@@ -299,8 +220,7 @@ function sampleCoordinateValue(sample: EncodingPredictionSample, id: string): nu
 
 function coordinateAxisDistribution(
   coordinate: TopologyCoordinateReadoutItem,
-  samples: EncodingPredictionSample[],
-  binCount = COORDINATE_DISTRIBUTION_BINS
+  samples: EncodingPredictionSample[]
 ): CoordinateAxisDistributionSummary {
   const sampleValues = samples
     .map((sample) => sampleCoordinateValue(sample, coordinate.id))
@@ -315,24 +235,10 @@ function coordinateAxisDistribution(
     max += padding;
   }
 
-  const range = max - min || 1;
-  const counts = Array.from({ length: binCount }, () => 0);
-  values.forEach((value) => {
-    const binIndex = Math.min(binCount - 1, Math.max(0, Math.floor(((value - min) / range) * binCount)));
-    counts[binIndex] += 1;
-  });
-
-  const probabilities = counts.map((count) => count / Math.max(values.length, 1));
   return {
     ...coordinate,
     min,
-    max,
-    bins: probabilities.map((probability, index) => ({
-      start: min + (range * index) / binCount,
-      end: min + (range * (index + 1)) / binCount,
-      probability
-    })),
-    peakProbability: Math.max(...probabilities, 0)
+    max
   };
 }
 
@@ -423,18 +329,14 @@ export default function EncodingPage({ data }: EncodingPageProps) {
       data.topology.map((topology) => {
         const region = String(topology.region);
         const color = REGION_COLORS[region] ?? REGION_COLORS.Other;
-        const layouts = buildTopologyStepLayouts({
+        const topologyPoints = buildTopologyPolicyLayout({
           frames: topologyFrames(topology),
           topologyPoints: topologyPointCloud(topology),
-          signalChannels: [],
-          projectionMode: 'pca',
           policy: topology.policy,
-          region,
-          epsilon: 0.42
+          region
         });
-        const distribution = summarizeTopologyDistribution(layouts.topology.points.map((point) => point.value));
-        const currentFrame = Math.round(distribution.mean * Math.max(layouts.topology.points.length - 1, 0));
-        return { topology, layouts, distribution, color, currentFrame };
+        const distribution = summarizeTopologyDistribution(topologyPoints.map((point) => point.value));
+        return { topology, distribution, color };
       }),
     [data.topology]
   );
@@ -653,10 +555,8 @@ export default function EncodingPage({ data }: EncodingPageProps) {
             brainModelUrl={brainModelUrl}
             regionModelUrls={regionModelUrls}
             regionActivity={regionActivity}
-            sceneScale={1.5}
-            sceneOffsetY={0.28}
-            sceneOverscanX={0.02}
-            sceneOverscanY={0.3}
+            sceneScale={1.18}
+            sceneOffsetY={0}
             hideFallbackShellOnModelLoad
           />
           <div className="scene-overlay top-left">
@@ -755,12 +655,18 @@ export default function EncodingPage({ data }: EncodingPageProps) {
       {topologyAtlas.length > 0 && (
         <section className="encoding-topology-atlas" aria-label="Regional topology state distributions">
           <div className="encoding-topology-rail">
-            {topologyAtlas.map(({ topology, layouts, distribution, color, currentFrame }) => {
+            {topologyAtlas.map(({ topology, distribution, color }) => {
               const region = String(topology.region);
               const regionSamples = samplesByRegion.get(region) ?? [];
               const coordinateReadout = topologyCoordinateReadout(topology.policy, getCustomPrediction(activeCustomPredictions, region), regionSamples[0]);
-              const coordinateDistributions = coordinateReadout.map((coordinate) => coordinateAxisDistribution(coordinate, regionSamples));
-              const showCoordinateReadout = topology.policy !== 'circular';
+              const plotCoordinates = coordinateReadout.filter((coordinate) => coordinate.id !== 'theta_deg' && coordinate.id !== 'radius');
+              const coordinateAxes = plotCoordinates.map((coordinate) => coordinateAxisDistribution(coordinate, regionSamples));
+              const coordinateSamples = regionSamples.map((sample) => Object.fromEntries(
+                sample.coordinates.flatMap((coordinate) => {
+                  const value = coordinate.predValue ?? coordinate.trueValue;
+                  return typeof value === 'number' && Number.isFinite(value) ? [[coordinate.id, value]] : [];
+                })
+              ));
               return (
                 <article
                   key={region}
@@ -776,40 +682,20 @@ export default function EncodingPage({ data }: EncodingPageProps) {
                   }}
                   aria-pressed={region === activeRegion}
                 >
-                  <div className="encoding-topology-scene">
-                    {region === activeRegion ? (
-                      <TopologyMorphScene
-                        layouts={layouts as ReturnType<typeof buildTopologyStepLayouts>}
-                        activeStep="topology"
-                        currentFrame={currentFrame}
-                        color={color}
-                        className="topology-morph-scene encoding-topology-morph-scene"
-                        transitionDurationMs={360}
-                      />
-                    ) : (
-                      <StaticTopologyPreview layout={layouts.topology} color={color} region={region} />
-                    )}
-                  </div>
                   <div className="encoding-topology-card-header">
                     <span className="region-dot" style={{ backgroundColor: color }} />
                     <strong>{region}</strong>
                     <small>{topology.policy.replaceAll('_', ' ')}</small>
                   </div>
-                  {showCoordinateReadout && coordinateReadout.length ? (
-                    <div
-                      className="encoding-topology-coordinates"
-                      style={{ '--coordinate-count': Math.min(coordinateReadout.length, 3) } as React.CSSProperties}
-                      aria-label={`${region} ${topology.policy.replaceAll('_', ' ')} coordinates`}
-                    >
-                      {coordinateReadout.map((coordinate) => (
-                        <span key={coordinate.id}>
-                          <b>{coordinate.label}</b>
-                          <strong>{formatCoordinateValue(coordinate.value)}</strong>
-                        </span>
-                      ))}
-                    </div>
+                  {coordinateAxes.length ? (
+                    <EncodingCoordinatePlot
+                      region={region}
+                      policy={topology.policy}
+                      axes={coordinateAxes}
+                      samples={coordinateSamples}
+                      color={color}
+                    />
                   ) : null}
-                  {coordinateDistributions.length ? <CoordinateAxisDistributionCharts axes={coordinateDistributions} color={color} /> : null}
                   <div className="encoding-topology-stats">
                     <span><b>mean</b><strong>{formatNumber(distribution.mean, 3)}</strong></span>
                     <span><b>std</b><strong>{formatNumber(distribution.stdDev, 3)}</strong></span>

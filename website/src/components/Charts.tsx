@@ -1,16 +1,10 @@
 import { useMemo, type CSSProperties } from 'react';
-import type { EncodingCoordinatePair, EncodingCoordinateValue, Point3D, TopologyFrame } from '../types';
-import { buildTopologyPolicyLayout } from '../utils/topologyLayouts';
+import type { EncodingCoordinatePair, EncodingCoordinateValue, Point3D } from '../types';
 import StateSpaceScene3D from './StateSpaceScene3D';
 
 interface ChartPoint {
   x: number;
   y: number;
-}
-
-interface TopologyPlotPoint extends ChartPoint {
-  value: number;
-  sourceIndex: number;
 }
 
 interface SignalChannel {
@@ -63,29 +57,6 @@ function topologyGradientColor(value: number): string {
   return `rgb(${red}, ${green}, ${blue})`;
 }
 
-function projectTopologyPoints(points: ReturnType<typeof buildTopologyPolicyLayout>, width: number, height: number): TopologyPlotPoint[] {
-  const projected = points.map((point) => ({
-    x: point.x + point.z * 0.16,
-    y: point.y - point.z * 0.08,
-    value: point.value,
-    sourceIndex: point.sourceIndex
-  }));
-  const xs = projected.map((point) => point.x);
-  const ys = projected.map((point) => point.y);
-  const minX = Math.min(...xs, -1);
-  const maxX = Math.max(...xs, 1);
-  const minY = Math.min(...ys, -1);
-  const maxY = Math.max(...ys, 1);
-  const padding = 18;
-  const plotWidth = width - padding * 2;
-  const plotHeight = height - padding * 2;
-  return projected.map((point) => ({
-    ...point,
-    x: padding + ((point.x - minX) / (maxX - minX || 1)) * plotWidth,
-    y: height - padding - ((point.y - minY) / (maxY - minY || 1)) * plotHeight
-  }));
-}
-
 export function MiniTrace({ values, color = '#4f7f9d', currentFrame }: { values: number[]; color?: string; currentFrame?: number }) {
   const width = 420;
   const height = 120;
@@ -122,7 +93,9 @@ export function SignalTracePanel({
   color = '#4f7f9d',
   currentFrame,
   className = '',
-  showChannelLabels = true
+  showChannelLabels = true,
+  showCaption = true,
+  showTimestamp = true
 }: {
   channels: SignalChannel[];
   timeValues: number[];
@@ -130,6 +103,8 @@ export function SignalTracePanel({
   currentFrame?: number;
   className?: string;
   showChannelLabels?: boolean;
+  showCaption?: boolean;
+  showTimestamp?: boolean;
 }) {
   const width = 640;
   const height = 360;
@@ -171,7 +146,7 @@ export function SignalTracePanel({
 
   return (
     <div className={`signal-trace-panel standalone-signal-trace ${className}`.trim()} role="img" aria-label="Neural signal traces">
-      <span className="bridge-panel-caption">signals</span>
+      {showCaption && <span className="bridge-panel-caption">signals</span>}
       <svg viewBox={`0 0 ${width} ${height}`} className="chart-svg signal-traces-svg" aria-hidden="true">
         {channelLayouts.map((layout) => (
           <g key={layout.channel.label} className="bridge-channel">
@@ -183,7 +158,7 @@ export function SignalTracePanel({
         ))}
         {playheadX !== null && <line className="trace-playhead" x1={playheadX} y1={topPadding - 8} x2={playheadX} y2={height - bottomPadding + 8} stroke={color} strokeWidth="1.15" />}
       </svg>
-      <span className="bridge-timestamp">t={activeTime.toFixed(2)}s</span>
+      {showTimestamp && <span className="bridge-timestamp">t={activeTime.toFixed(2)}s</span>}
     </div>
   );
 }
@@ -315,63 +290,6 @@ export function ProjectionPlot({ points, color = '#4f7f9d', currentFrame }: { po
           fill={color}
           stroke="#ffffff"
           strokeWidth="2"
-        />
-      )}
-    </svg>
-  );
-}
-
-export function TopologyStatePlot({
-  points,
-  trajectory = [],
-  policy,
-  region,
-  color = '#4f7f9d',
-  currentFrame
-}: {
-  points: Point3D[];
-  trajectory?: TopologyFrame[];
-  policy?: string;
-  region: string;
-  color?: string;
-  currentFrame?: number;
-}) {
-  const width = 420;
-  const height = 260;
-  const plotPoints = useMemo(() => {
-    const layout = buildTopologyPolicyLayout({ frames: trajectory, topologyPoints: points, policy, region });
-    return projectTopologyPoints(layout, width, height);
-  }, [points, trajectory, policy, region]);
-  const activeFrame = typeof currentFrame === 'number' && plotPoints.length > 0 ? Math.max(0, Math.min(currentFrame, plotPoints.length - 1)) : null;
-  const trajectoryPath = plotPoints.map((point, index) => `${index === 0 ? 'M' : 'L'}${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' ');
-  const sampleStep = Math.max(1, Math.ceil(plotPoints.length / 520));
-  const visiblePoints = plotPoints.filter((_, index) => index % sampleStep === 0);
-  const activePoint = activeFrame === null ? null : plotPoints[activeFrame];
-
-  return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="chart-svg topology-state-plot" role="img" aria-label="Topology state point cloud">
-      <path className="topology-state-trajectory" d={trajectoryPath} fill="none" stroke={color} strokeWidth="1.15" opacity="0.1" strokeLinecap="round" strokeLinejoin="round" />
-      {visiblePoints.map((point, index) => (
-        <circle
-          key={`${point.sourceIndex}-${index}`}
-          className="topology-state-point"
-          cx={point.x}
-          cy={point.y}
-          r={point.sourceIndex === activeFrame ? 3.6 : 2.45}
-          fill={topologyGradientColor(point.value)}
-          opacity={point.sourceIndex === activeFrame ? 0.98 : 0.74 + Math.max(0, Math.min(1, point.value)) * 0.18}
-        />
-      ))}
-      {activePoint && (
-        <circle
-          className="topology-state-active-point"
-          cx={activePoint.x}
-          cy={activePoint.y}
-          r="6.2"
-          fill={topologyGradientColor(activePoint.value)}
-          stroke="#151719"
-          strokeWidth="1.4"
-          opacity="0.98"
         />
       )}
     </svg>

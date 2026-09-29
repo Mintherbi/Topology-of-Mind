@@ -10,12 +10,46 @@ interface TopologyPageProps {
   data: SiteData;
 }
 
-const steps: Array<{ key: TopologyStepKey; label: string }> = [
-  { key: 'signal', label: 'Signal' },
-  { key: 'state', label: 'Neural State Space' },
-  { key: 'projection', label: 'PCA/UMAP' },
-  { key: 'vr', label: 'Vietoris-Rips' },
-  { key: 'topology', label: 'Topology' }
+const steps: Array<{ key: TopologyStepKey; label: string; symbol: string; notation: string; description: string; mapping?: string }> = [
+  {
+    key: 'signal',
+    label: 'Signal',
+    symbol: '𝒮ᵣ',
+    notation: 'regional neural signals',
+    description: 'Stimulus-aligned spike events are grouped by brain region, counted in 50 ms windows, smoothed, and z-score normalized. These traces preserve the temporal activity from which every downstream representation is constructed.',
+    mapping: 'normalize'
+  },
+  {
+    key: 'state',
+    label: 'Neural State Space',
+    symbol: 'ℝᴺʳ',
+    notation: 'population state space',
+    description: 'At each time point, the normalized activity of every neuron in a region becomes one population vector. Stacking these vectors through time forms Xᵣ ∈ ℝᵀˣᴺʳ, a trajectory through the region’s high-dimensional neural state space.',
+    mapping: 'PCA / UMAP'
+  },
+  {
+    key: 'projection',
+    label: 'PCA/UMAP',
+    symbol: 'ℝᵈ',
+    notation: 'low-dimensional embedding',
+    description: 'PCA projects population states onto variance-preserving axes, while UMAP reorganizes them around local neighborhood structure. The result is not a literal picture of the brain, but a lower-dimensional view of relationships among neural states.',
+    mapping: 'VRε'
+  },
+  {
+    key: 'vr',
+    label: 'Vietoris-Rips',
+    symbol: 'VRε(Pᵣ)',
+    notation: 'simplicial complex',
+    description: 'Projected states are connected whenever their pairwise distance is at most ε, producing a Vietoris-Rips complex. Increasing ε creates a filtration in which persistent homology tracks the birth, survival, and death of components, loops, and higher-dimensional features.',
+    mapping: 'φᵣ'
+  },
+  {
+    key: 'topology',
+    label: 'Topology',
+    symbol: '[0,1]',
+    notation: 'topological coordinate',
+    description: 'Validated structure becomes a region-specific coordinate policy: circular coordinates for dominant loops, transition or density diffusion coordinates for flow-like geometry, and principal-component coordinates where the manifold is better described by local graph fragments.',
+  }
 ];
 
 const VR_TRAILING_WINDOW_SECONDS = 2;
@@ -23,7 +57,6 @@ const VR_MIN_WINDOW_POINTS = 72;
 const MAX_DISPLAY_FRAMES = 900;
 const MAX_DISPLAY_CLOUD_POINTS = 900;
 const MORPH_TRANSITION_MS = 520;
-const SIGNAL_HANDOFF_MS = 720;
 const SIGNAL_CHANNEL_COUNT = 6;
 
 interface PlaybackTimeValues {
@@ -45,32 +78,6 @@ interface TimeWindowResult {
   endTime: number;
   duration: number;
   sampleCount: number;
-}
-
-interface ViewportBox {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-}
-
-interface SignalHandoffState {
-  from: ViewportBox;
-  to: ViewportBox;
-  phase: 'staged' | 'moving';
-}
-
-function viewportBoxForElement(element: Element | null): ViewportBox | null {
-  if (!element) return null;
-  const rect = element.getBoundingClientRect();
-  if (rect.width <= 0 || rect.height <= 0) return null;
-  return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
-}
-
-function sourceSignalSubsetBox(element: Element | null): ViewportBox | null {
-  const box = viewportBoxForElement(element);
-  if (!box) return null;
-  return { ...box, height: box.height * 0.56 };
 }
 
 function attachRegion(points: Point3D[], region: string): Point3D[] {
@@ -262,17 +269,10 @@ export default function TopologyPage({ data }: TopologyPageProps) {
     const initialFrameCount = initialTopology?.trajectory?.length || initialTopology?.points.length || 0;
     return initialFrameCount > 1;
   });
-  const [speed, setSpeed] = useState(1);
-  const [signalHandoff, setSignalHandoff] = useState<SignalHandoffState | null>(null);
+  const [speed, setSpeed] = useState(0.25);
   const playbackRef = useRef({ lastTime: 0, playbackTime: 0 });
   const currentFrameRef = useRef(0);
   const transitionTimerRef = useRef<number | undefined>(undefined);
-  const signalOverlayRef = useRef<HTMLDivElement | null>(null);
-  const stateSignalStripRef = useRef<HTMLDivElement | null>(null);
-  const pendingHandoffFromRef = useRef<ViewportBox | null>(null);
-  const handoffTimerRef = useRef<number | undefined>(undefined);
-  const handoffMoveTimerRef = useRef<number | undefined>(undefined);
-  const handoffFrameRef = useRef<number | undefined>(undefined);
   const activeTopology = data.topology.find((item) => item.region === region) ?? data.topology[0];
   const frameSequence = useMemo<TopologyFrame[]>(() => getDisplayFrameSequence(activeTopology), [activeTopology]);
   const playbackTimes = useMemo(() => deriveTimeValues(frameSequence), [frameSequence]);
@@ -304,7 +304,6 @@ export default function TopologyPage({ data }: TopologyPageProps) {
     [activePoints, timeValues, currentFrame, currentTime]
   );
   const activeStepKey = steps[activeStep]?.key ?? 'signal';
-  const isStateStep = activeStepKey === 'state';
   const isProjectionStep = activeStepKey === 'projection';
   const isTopologyStep = activeStepKey === 'topology';
   const topologyLayouts = useMemo(
@@ -372,53 +371,13 @@ export default function TopologyPage({ data }: TopologyPageProps) {
   useEffect(() => {
     return () => {
       if (transitionTimerRef.current !== undefined) window.clearTimeout(transitionTimerRef.current);
-      if (handoffTimerRef.current !== undefined) window.clearTimeout(handoffTimerRef.current);
-      if (handoffMoveTimerRef.current !== undefined) window.clearTimeout(handoffMoveTimerRef.current);
-      if (handoffFrameRef.current !== undefined) window.cancelAnimationFrame(handoffFrameRef.current);
     };
   }, []);
-
-  useEffect(() => {
-    if (!isStateStep || !pendingHandoffFromRef.current) return;
-    const from = pendingHandoffFromRef.current;
-    pendingHandoffFromRef.current = null;
-
-    handoffFrameRef.current = window.requestAnimationFrame(() => {
-      handoffFrameRef.current = window.requestAnimationFrame(() => {
-        const targetElement = stateSignalStripRef.current?.querySelector<HTMLElement>('.standalone-signal-trace') ?? stateSignalStripRef.current;
-        const to = viewportBoxForElement(targetElement);
-        if (!to) {
-          setSignalHandoff(null);
-          return;
-        }
-
-        if (handoffTimerRef.current !== undefined) window.clearTimeout(handoffTimerRef.current);
-        if (handoffMoveTimerRef.current !== undefined) window.clearTimeout(handoffMoveTimerRef.current);
-        setSignalHandoff({ from, to, phase: 'staged' });
-        handoffMoveTimerRef.current = window.setTimeout(() => {
-          setSignalHandoff({ from, to, phase: 'moving' });
-          handoffMoveTimerRef.current = undefined;
-        }, 48);
-        handoffTimerRef.current = window.setTimeout(() => {
-          setSignalHandoff(null);
-          handoffTimerRef.current = undefined;
-        }, SIGNAL_HANDOFF_MS + 48);
-      });
-    });
-  }, [isStateStep]);
-
-  const primeSignalHandoff = () => {
-    const sourceElement = signalOverlayRef.current?.querySelector<HTMLElement>('.standalone-signal-trace') ?? signalOverlayRef.current;
-    pendingHandoffFromRef.current = sourceSignalSubsetBox(sourceElement);
-  };
 
   const navigateToStep = (nextStep: number) => {
     if (isTransitioning) return;
     const boundedStep = Math.max(0, Math.min(steps.length - 1, nextStep));
     if (boundedStep === activeStep) return;
-    const nextStepKey = steps[boundedStep]?.key;
-    if (activeStepKey === 'signal' && nextStepKey === 'state') primeSignalHandoff();
-    else pendingHandoffFromRef.current = null;
     setActiveStep(boundedStep);
     setIsTransitioning(true);
     if (transitionTimerRef.current !== undefined) window.clearTimeout(transitionTimerRef.current);
@@ -428,15 +387,13 @@ export default function TopologyPage({ data }: TopologyPageProps) {
     }, MORPH_TRANSITION_MS);
   };
 
-  const signalHandoffBox = signalHandoff ? (signalHandoff.phase === 'moving' ? signalHandoff.to : signalHandoff.from) : null;
-
   return (
     <section className="topology-page">
       <div className="topology-stage">
         <div className="section-heading compact tab-stage-heading topology-stage-heading">
           <p className="eyebrow">From spikes to shape</p>
           <h1>Topology</h1>
-          <p>Move through neural traces, state-space geometry, complexes, and region-specific topological coordinates.</p>
+          <p aria-live="polite">{steps[activeStep].description}</p>
         </div>
 
         <div className="main-visual-panel topology-visual-panel">
@@ -450,9 +407,20 @@ export default function TopologyPage({ data }: TopologyPageProps) {
               transitionDurationMs={MORPH_TRANSITION_MS}
               className="topology-morph-scene"
             />
-            <div ref={signalOverlayRef} className={`topology-signal-overlay${activeStepKey === 'signal' ? ' active' : ''}`} aria-hidden={activeStepKey !== 'signal'}>
-              <SignalTracePanel channels={signalChannels} timeValues={timeValues} color={color} currentFrame={currentFrame} className="topology-signal-traces" />
-            </div>
+            {activeStepKey === 'signal' && (
+              <div className="topology-signal-overlay active">
+                <SignalTracePanel
+                  channels={signalChannels}
+                  timeValues={timeValues}
+                  color={color}
+                  currentFrame={currentFrame}
+                  className="topology-signal-traces"
+                  showChannelLabels={false}
+                  showCaption={false}
+                  showTimestamp={false}
+                />
+              </div>
+            )}
           </div>
         </div>
 
@@ -461,12 +429,10 @@ export default function TopologyPage({ data }: TopologyPageProps) {
           activeStep={activeStep}
           isTransitioning={isTransitioning}
           onStepChange={navigateToStep}
-          onPrevious={() => navigateToStep(activeStep - 1)}
-          onNext={() => navigateToStep(activeStep + 1)}
         />
 
         <div className="topology-left-rail">
-          <aside className={`tool-panel topology-playback-panel${isStateStep ? ' state-signal-active' : ''}`} aria-label="Topology playback controls">
+          <aside className="tool-panel topology-playback-panel" aria-label="Topology playback controls">
             <div className="panel-title">
               <span>Playback controls</span>
             </div>
@@ -540,50 +506,8 @@ export default function TopologyPage({ data }: TopologyPageProps) {
               </div>
             )}
 
-            <div ref={stateSignalStripRef} className={`topology-state-signal-strip${isStateStep ? ' active' : ''}`} aria-hidden={!isStateStep}>
-              <SignalTracePanel
-                channels={stateSignalChannels}
-                timeValues={timeValues}
-                color={color}
-                currentFrame={currentFrame}
-                className="topology-state-signal-traces"
-                showChannelLabels={false}
-              />
-              <span className="topology-state-coordinate-readout">{stateCoordinateText}</span>
-            </div>
           </aside>
         </div>
-
-        {signalHandoff && signalHandoffBox && (
-          <div
-            className={`topology-signal-handoff ${signalHandoff.phase}`}
-            style={{
-              left: `${signalHandoffBox.left}px`,
-              top: `${signalHandoffBox.top}px`,
-              width: `${signalHandoffBox.width}px`,
-              height: `${signalHandoffBox.height}px`
-            }}
-            aria-hidden="true"
-          >
-            <SignalTracePanel
-              channels={stateSignalChannels}
-              timeValues={timeValues}
-              color={color}
-              currentFrame={currentFrame}
-              className="topology-handoff-signal-traces"
-              showChannelLabels={false}
-            />
-          </div>
-        )}
-
-        <aside className="topology-metadata-panel" aria-label="Topology metadata">
-          <span>Policy: {activeTopology?.policy}</span>
-          <span>Structure: {activeTopology?.structureType ?? 'not classified'}</span>
-          <span>Cycles: {activeTopology?.nCycles ?? 'n/a'}</span>
-          <span>Coverage: {activeTopology?.coverage?.toFixed(4) ?? 'n/a'}</span>
-          <span>VR window: {vrWindow.duration.toFixed(2)}s</span>
-          <span>VR samples: {vrWindow.sampleCount}</span>
-        </aside>
 
         {isTopologyStep && (
           <aside className="topology-color-index" aria-label="Topology coordinate color index">

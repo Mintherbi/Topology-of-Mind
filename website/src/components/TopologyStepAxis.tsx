@@ -3,6 +3,9 @@ import type { TopologyStepKey } from '../utils/topologyLayouts';
 export interface TopologyAxisStep {
   key: TopologyStepKey;
   label: string;
+  symbol: string;
+  notation: string;
+  mapping?: string;
 }
 
 interface TopologyStepAxisProps {
@@ -10,56 +13,53 @@ interface TopologyStepAxisProps {
   activeStep: number;
   isTransitioning: boolean;
   onStepChange: (stepIndex: number) => void;
-  onPrevious: () => void;
-  onNext: () => void;
 }
 
 export default function TopologyStepAxis({
   steps,
   activeStep,
   isTransitioning,
-  onStepChange,
-  onPrevious,
-  onNext
+  onStepChange
 }: TopologyStepAxisProps) {
   return (
     <nav className="topology-step-axis" aria-label="Topology analysis steps">
-      <button
-        className="topology-axis-nav"
-        type="button"
-        onClick={onPrevious}
-        disabled={activeStep === 0 || isTransitioning}
-        aria-label="Previous topology step"
-      >
-        <span>Prev</span>
-      </button>
-
-      <div className="topology-axis-track" role="list">
+      <div className="topology-space-flow" role="list">
         {steps.map((step, index) => (
-          <div key={step.key} className="topology-axis-item" role="listitem">
-            <button
-              className={`topology-axis-step${activeStep === index ? ' active' : ''}${index < activeStep ? ' complete' : ''}`}
-              type="button"
-              onClick={() => onStepChange(index)}
-              disabled={isTransitioning}
-              aria-current={activeStep === index ? 'step' : undefined}
-            >
-              <span className="topology-axis-tick" aria-hidden="true" />
-              <span className="topology-axis-label">{step.label}</span>
-            </button>
+          <div key={step.key} className="topology-space-segment" role="listitem">
+            <div className="topology-space-node">
+              <button
+                className={`topology-axis-step${activeStep === index ? ' active' : ''}${index < activeStep ? ' complete' : ''}`}
+                type="button"
+                onClick={() => onStepChange(index)}
+                disabled={isTransitioning}
+                aria-current={activeStep === index ? 'step' : undefined}
+                aria-label={`${step.label}: ${step.notation}`}
+              >
+                <span className="topology-space-symbol" aria-hidden="true">{step.symbol}</span>
+                <span className="topology-axis-label">{step.label}</span>
+              </button>
+            </div>
+            {step.mapping && (
+              <div className="topology-space-mapping" aria-hidden="true">
+                <span>{step.mapping}</span>
+                <span className="topology-space-arrow">→</span>
+              </div>
+            )}
           </div>
         ))}
       </div>
 
-      <button
-        className="topology-axis-nav"
-        type="button"
-        onClick={onNext}
-        disabled={activeStep === steps.length - 1 || isTransitioning}
-        aria-label="Next topology step"
-      >
-        <span>Next</span>
-      </button>
+      <div className="topology-notation" aria-label="Notation">
+        <span className="topology-notation-title">Notation</span>
+        <dl>
+          {steps.map((step) => (
+            <div key={step.key}>
+              <dt>{step.symbol}</dt>
+              <dd>{step.notation}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
     </nav>
   );
 }

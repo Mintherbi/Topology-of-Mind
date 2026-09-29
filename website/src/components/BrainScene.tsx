@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import type { BrainUnit, ProbeTrack, RenderQuality } from '../types';
 import { REGION_COLORS } from '../fallbackData';
+import { createCircularPointTexture } from '../utils/threePointTexture';
 
 const DEFAULT_UNIT_RENDER_LIMIT = 1400;
 const COMPACT_UNIT_RENDER_LIMIT = 500;
@@ -39,6 +40,7 @@ interface BrainSceneProps {
   autoReduceQuality?: boolean;
   autoRotate?: boolean;
   focusOnUnitCluster?: boolean;
+  focusOnProbeCluster?: boolean;
   emphasizeRelevantProbes?: boolean;
   unitPointScale?: number;
   anatomyOpacityScale?: number;
@@ -180,6 +182,10 @@ function clusterCenter(units: BrainUnit[], probeTracks: ProbeTrack[]): THREE.Vec
   return pointCount > 0 ? min.add(max).multiplyScalar(0.5) : new THREE.Vector3();
 }
 
+function probeClusterCenter(probeTracks: ProbeTrack[], fallbackUnits: BrainUnit[]): THREE.Vector3 {
+  return probeTracks.length > 0 ? clusterCenter([], probeTracks) : clusterCenter(fallbackUnits, []);
+}
+
 function BrainScene({
   units,
   probeTracks = [],
@@ -204,6 +210,7 @@ function BrainScene({
   autoReduceQuality = true,
   autoRotate = true,
   focusOnUnitCluster = false,
+  focusOnProbeCluster = false,
   emphasizeRelevantProbes = false,
   unitPointScale = 1,
   anatomyOpacityScale = 1,
@@ -228,6 +235,7 @@ function BrainScene({
   const highlightedUnitIdSet = useMemo(() => new Set(highlightedUnitIds), [highlightedUnitIds]);
   const regionUnits = useMemo(() => units.filter((unit) => selectedRegion === 'ALL' || unit.region === selectedRegion), [selectedRegion, units]);
   const visibleUnits = useMemo(() => regionUnits.slice(0, unitRenderLimit), [regionUnits, unitRenderLimit]);
+  const regionProbeIds = useMemo(() => new Set(regionUnits.map((unit) => unit.probeId).filter((probeId): probeId is string => Boolean(probeId))), [regionUnits]);
   const visibleProbeIds = useMemo(() => new Set(visibleUnits.map((unit) => unit.probeId).filter((probeId): probeId is string => Boolean(probeId))), [visibleUnits]);
   const sceneProbeTracks = useMemo(() => {
     if (!probeTracks.length) return [];
@@ -236,9 +244,14 @@ function BrainScene({
     const contextTracks = probeTracks.filter((track) => !visibleProbeIds.has(track.id)).slice(0, Math.max(8, limit - relevantTracks.length));
     return [...relevantTracks, ...contextTracks].slice(0, Math.max(limit, relevantTracks.length));
   }, [compact, probeTracks, settings.trackLimit, visibleProbeIds]);
+  const focusProbeTracks = useMemo(() => probeTracks.filter((track) => regionProbeIds.has(track.id)), [probeTracks, regionProbeIds]);
   const focusCenter = useMemo(
-    () => (focusOnUnitCluster ? clusterCenter(regionUnits, sceneProbeTracks) : new THREE.Vector3()),
-    [focusOnUnitCluster, regionUnits, sceneProbeTracks]
+    () => focusOnProbeCluster
+      ? probeClusterCenter(focusProbeTracks, regionUnits)
+      : focusOnUnitCluster
+        ? clusterCenter(regionUnits, sceneProbeTracks)
+        : new THREE.Vector3(),
+    [focusOnProbeCluster, focusOnUnitCluster, focusProbeTracks, regionUnits, sceneProbeTracks]
   );
   const propsRef = useRef({ units: visibleUnits, selectedRegion, stimulusKey, highlightedUnitIds: highlightedUnitIdSet, regionActivity: effectiveRegionActivity });
 
@@ -271,6 +284,7 @@ function BrainScene({
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, settings.pixelRatio));
     renderer.setClearColor(0xf8f9f8, 0);
     container.appendChild(renderer.domElement);
+    const pointTexture = createCircularPointTexture();
 
     const ambient = new THREE.AmbientLight(0xffffff, 1.32);
     scene.add(ambient);
@@ -287,7 +301,7 @@ function BrainScene({
     let viewportOffsetWorldX = 0;
     let viewportOffsetWorldY = 0;
     const applySceneFocus = () => {
-      if (!focusOnUnitCluster) {
+      if (!focusOnUnitCluster && !focusOnProbeCluster) {
         rotatingGroup.position.set(sceneOffsetX + viewportOffsetWorldX, sceneOffsetY + viewportOffsetWorldY, 0);
         return;
       }
@@ -354,7 +368,7 @@ function BrainScene({
         positions[index * 3 + 2] = point.z;
       });
       pointGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-      const pointMaterial = new THREE.PointsMaterial({ color: trackColor, size: activeProbe ? 0.052 : relevant ? 0.03 : 0.018, transparent: true, opacity: activeProbe ? 0.98 : relevant ? 0.82 : 0.24, depthWrite: false });
+      const pointMaterial = new THREE.PointsMaterial({ color: trackColor, size: activeProbe ? 0.039 : relevant ? 0.0225 : 0.0135, map: pointTexture, alphaTest: 0.1, transparent: true, opacity: activeProbe ? 0.98 : relevant ? 0.82 : 0.24, depthWrite: false });
       disposableGeometries.push(pointGeometry);
       disposableMaterials.push(pointMaterial);
       const probePoints = new THREE.Points(pointGeometry, pointMaterial);
@@ -393,7 +407,9 @@ function BrainScene({
 
     const material = new THREE.PointsMaterial({
       vertexColors: true,
-      size: (compact ? 0.044 : settings.pointSize) * unitPointScale,
+      size: (compact ? 0.044 : settings.pointSize) * unitPointScale * 0.75,
+      map: pointTexture,
+      alphaTest: 0.1,
       transparent: true,
       opacity: 0.96,
       blending: THREE.NormalBlending,
@@ -674,11 +690,12 @@ function BrainScene({
       hideUnitTooltip();
       disposableGeometries.forEach((item) => item.dispose());
       disposableMaterials.forEach((item) => item.dispose());
+      pointTexture.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
       renderer.domElement.remove();
     };
-  }, [anatomyOpacity, autoReduceQuality, autoRotate, brainModelUrl, compact, effectiveQuality, effectiveRegionModelUrls, emphasizeRelevantProbes, enableUnitHover, focusCenter, focusOnUnitCluster, hideFallbackShellOnModelLoad, sceneOffsetX, sceneOffsetY, sceneOverscan, sceneOverscanX, sceneOverscanY, sceneProbeTracks, sceneScale, sceneViewportOffsetX, sceneViewportOffsetY, settings, settings.cameraZ, settings.loadModel, settings.pixelRatio, settings.pointSize, settings.shellSegments, unitPointScale, visibleProbeIds, visibleUnits, webglFailed]);
+  }, [anatomyOpacity, autoReduceQuality, autoRotate, brainModelUrl, compact, effectiveQuality, effectiveRegionModelUrls, emphasizeRelevantProbes, enableUnitHover, focusCenter, focusOnProbeCluster, focusOnUnitCluster, hideFallbackShellOnModelLoad, sceneOffsetX, sceneOffsetY, sceneOverscan, sceneOverscanX, sceneOverscanY, sceneProbeTracks, sceneScale, sceneViewportOffsetX, sceneViewportOffsetY, settings, settings.cameraZ, settings.loadModel, settings.pixelRatio, settings.pointSize, settings.shellSegments, unitPointScale, visibleProbeIds, visibleUnits, webglFailed]);
 
   if (webglFailed) {
     return (

@@ -350,8 +350,8 @@ export default function DatasetPage({ data }: DatasetPageProps) {
           <p className="eyebrow">Allen visual coding Neuropixels dataset</p>
           <h1>Dataset</h1>
           <p>
-            Explore visual stimuli, Neuropixels probe geometry, and unit activity as a public-facing explanation of the
-            neural recording pipeline.
+            Visual conditions become patterns of spikes, and those spikes become changing states of neural populations.
+            This view makes that transformation visible across stimuli, probes, and brain regions.
           </p>
         </div>
 
@@ -370,9 +370,9 @@ export default function DatasetPage({ data }: DatasetPageProps) {
             sceneOffsetY={0.08}
             sceneViewportOffsetX={sceneViewportOffset.x}
             sceneViewportOffsetY={sceneViewportOffset.y}
-            focusOnUnitCluster
+            focusOnProbeCluster
             emphasizeRelevantProbes
-            autoRotate={false}
+            autoRotate
             unitPointScale={2.25}
             anatomyOpacityScale={0.52}
             enableUnitHover

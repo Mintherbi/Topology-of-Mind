@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { Point3D } from '../types';
+import { createCircularPointTexture } from '../utils/threePointTexture';
 
 interface StateSpaceScene3DProps {
   points: Point3D[];
@@ -231,9 +232,12 @@ export default function StateSpaceScene3D({
     const trajectoryMaterial = new THREE.LineBasicMaterial({ color: new THREE.Color(color), transparent: true, opacity: 0.24 });
     const trailMaterial = new THREE.LineBasicMaterial({ color: new THREE.Color(color), transparent: true, opacity: 0.72 });
     const highlightMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color(color), transparent: true, opacity: 0.96 });
+    const pointTexture = createCircularPointTexture();
     const pointMaterial = new THREE.PointsMaterial({
       vertexColors: true,
-      size: 0.04,
+      size: 0.03,
+      map: pointTexture,
+      alphaTest: 0.1,
       transparent: true,
       opacity: 0.72,
       depthWrite: false
@@ -315,6 +319,7 @@ export default function StateSpaceScene3D({
         objects.highlightMaterial.dispose();
         objects.axisMaterial.dispose();
       }
+      pointTexture.dispose();
       renderer.dispose();
       renderer.domElement.remove();
       sceneRef.current = null;

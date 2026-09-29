@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import type { StepLayout, TopologyStepKey } from '../utils/topologyLayouts';
+import { createCircularPointTexture } from '../utils/threePointTexture';
 
 interface TopologyMorphSceneProps {
   layouts: Record<TopologyStepKey, StepLayout>;
@@ -60,9 +61,6 @@ interface SceneObjects {
   triangles: THREE.Mesh;
   triangleGeometry: THREE.BufferGeometry;
   triangleMaterial: THREE.MeshBasicMaterial;
-  trail: THREE.Line;
-  trailGeometry: THREE.BufferGeometry;
-  trailMaterial: THREE.LineBasicMaterial;
   highlight: THREE.Mesh;
   highlightMaterial: THREE.MeshBasicMaterial;
   highlightGeometry: THREE.SphereGeometry;
@@ -70,8 +68,8 @@ interface SceneObjects {
   triangleCount: number;
 }
 
-const TRAIL_CAP = 36;
 const STATE_AXIS_LENGTH = 1.46;
+const HIGHLIGHT_DAMPING = 12;
 const PC_VECTOR_LENGTH = 1.12;
 const PC_AXIS_LENGTH = 1.42;
 const PC_HEAD_HEIGHT = 0.14;
@@ -366,6 +364,8 @@ export default function TopologyMorphScene({
   const colorRef = useRef(color);
   const stateCoordinateTextRef = useRef(stateCoordinateText);
   const lastStateCoordinateTextRef = useRef('');
+  const smoothedHighlightPositionRef = useRef(new THREE.Vector3());
+  const highlightedFrameRef = useRef<number | null>(null);
   const currentPositionsRef = useRef<Float32Array>(positionsFromLayout(layouts[activeStep]));
   const startPositionsRef = useRef<Float32Array>(currentPositionsRef.current.slice());
   const targetPositionsRef = useRef<Float32Array>(currentPositionsRef.current.slice());
@@ -399,6 +399,7 @@ export default function TopologyMorphScene({
       fromKey: activeStepRef.current,
       targetKey: nextStep
     };
+    highlightedFrameRef.current = null;
     activeStepRef.current = nextStep;
   };
 
@@ -418,7 +419,6 @@ export default function TopologyMorphScene({
       const baseColor = new THREE.Color(color);
       objects.edgeMaterial.color.copy(baseColor.clone().lerp(new THREE.Color(0x8fa4af), 0.42));
       objects.triangleMaterial.color.copy(baseColor);
-      objects.trailMaterial.color.copy(baseColor);
       objects.highlightMaterial.color.copy(baseColor);
       objects.axisMaterial.color.copy(baseColor.clone().lerp(new THREE.Color(0x2f3e46), 0.5));
     }
@@ -476,9 +476,12 @@ export default function TopologyMorphScene({
     });
 
     const pointsGeometry = createPointGeometry(initialLayout, colorRef.current);
+    const pointTexture = createCircularPointTexture();
     const pointMaterial = new THREE.PointsMaterial({
       vertexColors: true,
-      size: 0.043,
+      size: 0.03225,
+      map: pointTexture,
+      alphaTest: 0.1,
       transparent: true,
       opacity: 0.88,
       depthWrite: false
@@ -503,13 +506,7 @@ export default function TopologyMorphScene({
     });
     const triangles = new THREE.Mesh(triangleGeometry, triangleMaterial);
 
-    const trailGeometry = new THREE.BufferGeometry();
-    trailGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL_CAP * 3), 3));
-    trailGeometry.setDrawRange(0, 0);
-    const trailMaterial = new THREE.LineBasicMaterial({ color: new THREE.Color(colorRef.current), transparent: true, opacity: 0.3 });
-    const trail = new THREE.Line(trailGeometry, trailMaterial);
-
-    const highlightGeometry = new THREE.SphereGeometry(0.078, 24, 24);
+    const highlightGeometry = new THREE.SphereGeometry(0.048, 24, 24);
     const highlightMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color(colorRef.current), transparent: true, opacity: 0.96 });
     const highlight = new THREE.Mesh(highlightGeometry, highlightMaterial);
     highlight.visible = false;
@@ -518,7 +515,6 @@ export default function TopologyMorphScene({
     group.add(edges);
     group.add(axisGroup);
     group.add(pcAxisGroup);
-    group.add(trail);
     group.add(pointCloud);
     group.add(highlight);
     group.add(coordinateLabel.sprite);
@@ -545,9 +541,6 @@ export default function TopologyMorphScene({
       triangles,
       triangleGeometry,
       triangleMaterial,
-      trail,
-      trailGeometry,
-      trailMaterial,
       highlight,
       highlightMaterial,
       highlightGeometry,
@@ -633,59 +626,59 @@ export default function TopologyMorphScene({
         else if (transition.targetKey === 'signal') visibility = 1 - eased;
       }
       objects.pointMaterial.opacity = 0.88 * visibility;
-      objects.trailMaterial.opacity = 0.3 * visibility;
       objects.highlightMaterial.opacity = 0.96 * visibility;
     };
 
-    const updateHighlightAndTrail = (objects: SceneObjects, elapsedTime: number) => {
+    const updateHighlight = (objects: SceneObjects, elapsedTime: number, deltaSeconds: number) => {
       const pointCount = currentPositionsRef.current.length / 3;
       if (pointCount <= 0) {
         objects.highlight.visible = false;
-        objects.trail.geometry.setDrawRange(0, 0);
+        highlightedFrameRef.current = null;
         return;
       }
 
       const activeIndex = clamp(Math.floor(currentFrameRef.current), 0, pointCount - 1);
       const activeOffset = activeIndex * 3;
+      const previousIndex = highlightedFrameRef.current;
+      const shouldSnap = previousIndex === null || activeIndex < previousIndex || activeIndex - previousIndex > 1;
+      const smoothedPosition = smoothedHighlightPositionRef.current;
+      const targetX = currentPositionsRef.current[activeOffset];
+      const targetY = currentPositionsRef.current[activeOffset + 1];
+      const targetZ = currentPositionsRef.current[activeOffset + 2];
+
+      if (shouldSnap) {
+        smoothedPosition.set(targetX, targetY, targetZ);
+      } else {
+        smoothedPosition.set(
+          THREE.MathUtils.damp(smoothedPosition.x, targetX, HIGHLIGHT_DAMPING, deltaSeconds),
+          THREE.MathUtils.damp(smoothedPosition.y, targetY, HIGHLIGHT_DAMPING, deltaSeconds),
+          THREE.MathUtils.damp(smoothedPosition.z, targetZ, HIGHLIGHT_DAMPING, deltaSeconds)
+        );
+      }
+      highlightedFrameRef.current = activeIndex;
       objects.highlight.visible = true;
-      objects.highlight.position.set(
-        currentPositionsRef.current[activeOffset],
-        currentPositionsRef.current[activeOffset + 1],
-        currentPositionsRef.current[activeOffset + 2]
-      );
+      objects.highlight.position.copy(smoothedPosition);
       const activeLayout = layoutsRef.current[activeStepRef.current];
       const activePoint = activeLayout.points[activeIndex];
       objects.highlightMaterial.color.copy(colorForPoint(colorRef.current, activePoint?.value ?? 0, activeIndex, activeLayout.key));
-      objects.highlight.scale.setScalar(1.06 + Math.sin(elapsedTime * 4.8) * 0.18);
+      objects.highlight.scale.setScalar(1 + Math.sin(elapsedTime * 4.8) * 0.08);
       objects.coordinateLabel.sprite.visible = objects.coordinateLabel.material.opacity > 0.01 && Boolean(stateCoordinateTextRef.current);
       objects.coordinateLabel.sprite.position.set(
-        currentPositionsRef.current[activeOffset] + 0.58,
-        currentPositionsRef.current[activeOffset + 1] + 0.2,
-        currentPositionsRef.current[activeOffset + 2] + 0.08
+        smoothedPosition.x + 0.58,
+        smoothedPosition.y + 0.2,
+        smoothedPosition.z + 0.08
       );
-
-      const trailStart = Math.max(0, activeIndex - TRAIL_CAP + 1);
-      const trailLength = activeIndex - trailStart + 1;
-      const trailPositionAttr = objects.trail.geometry.getAttribute('position') as THREE.BufferAttribute;
-      for (let trailIndex = 0; trailIndex < trailLength; trailIndex += 1) {
-        const pointOffset = (trailStart + trailIndex) * 3;
-        trailPositionAttr.setXYZ(
-          trailIndex,
-          currentPositionsRef.current[pointOffset],
-          currentPositionsRef.current[pointOffset + 1],
-          currentPositionsRef.current[pointOffset + 2]
-        );
-      }
-      trailPositionAttr.needsUpdate = true;
-      objects.trail.geometry.setDrawRange(0, trailLength);
     };
 
+    let previousFrameTime = performance.now();
     const animate = () => {
       frameId = window.requestAnimationFrame(animate);
       const objects = sceneRef.current;
       if (!objects) return;
 
       const now = performance.now();
+  const deltaSeconds = clamp((now - previousFrameTime) / 1000, 0, 0.1);
+  previousFrameTime = now;
       const transition = transitionRef.current;
       let vrOpacity = activeStepRef.current === 'vr' ? 1 : 0;
       let stateAxisOpacity = activeStepRef.current === 'state' ? 1 : 0;
@@ -752,7 +745,7 @@ export default function TopologyMorphScene({
         updateCoordinateLabelSprite(objects.coordinateLabel, stateCoordinateTextRef.current);
         lastStateCoordinateTextRef.current = stateCoordinateTextRef.current;
       }
-      updateHighlightAndTrail(objects, elapsed);
+      updateHighlight(objects, elapsed, deltaSeconds);
       renderer.render(scene, camera);
     };
     animate();
@@ -784,11 +777,10 @@ export default function TopologyMorphScene({
         objects.edgeMaterial.dispose();
         objects.triangles.geometry.dispose();
         objects.triangleMaterial.dispose();
-        objects.trail.geometry.dispose();
-        objects.trailMaterial.dispose();
         objects.highlight.geometry.dispose();
         objects.highlightMaterial.dispose();
       }
+      pointTexture.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
       renderer.domElement.remove();

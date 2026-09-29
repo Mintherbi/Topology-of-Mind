@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { HomePointCloud, Point3D } from '../types';
 import { REGION_COLORS } from '../fallbackData';
+import { createCircularPointTexture } from '../utils/threePointTexture';
 
 const MAX_RENDERED_POINTS_PER_CLOUD = 2400;
 const MAX_SIMPLEX_POINTS = 18;
@@ -125,9 +126,12 @@ export default function PointCloudScene({
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
 
+    const pointTexture = createCircularPointTexture();
     const material = new THREE.PointsMaterial({
       vertexColors: true,
-      size: interactive ? 0.04 : 0.034,
+      size: interactive ? 0.03 : 0.0255,
+      map: pointTexture,
+      alphaTest: 0.1,
       transparent: true,
       opacity: interactive ? 0.97 : 0.96,
       blending: THREE.NormalBlending,
@@ -365,6 +369,7 @@ export default function PointCloudScene({
       window.removeEventListener('blur', handlePointerLeave);
       geometry.dispose();
       material.dispose();
+      pointTexture.dispose();
       highlightGeometry.dispose();
       highlightMaterial.dispose();
       trailGeometry.dispose();
