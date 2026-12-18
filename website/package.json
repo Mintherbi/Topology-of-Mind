@@ -5,11 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
+    "dev:jetson": "vite --host 127.0.0.1 --mode jetson",
     "build": "tsc && vite build",
-    "preview": "vite preview --host 127.0.0.1"
+    "preview": "vite preview --host 127.0.0.1",
+    "test:studio": "playwright test tests/studio.spec.mjs --workers=1"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",
+    "lucide-react": "0.544.0",
     "three": "latest",
     "vite": "latest",
     "typescript": "latest",
@@ -17,6 +20,7 @@
     "react-dom": "latest"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.0",
     "@types/react": "latest",
     "@types/react-dom": "latest",
     "@types/three": "latest"

@@ -167,8 +167,8 @@ export default function AboutPage() {
         <h2>Data: Visual Experience as Neural Activity</h2>
         <p>
           The project uses the Allen Brain Observatory Visual Coding Neuropixels dataset, a large-scale record of neural activity
-          from mice viewing controlled visual stimuli. The selected session is <code>779839471</code>, from mouse <code>760960653</code>.
-          The analysis focuses on seven exported regions: VISp, VISl, VISam, VISpm, VISrl, CA1, and DG. These regions create a
+          from mice viewing controlled visual stimuli. The initial session was <code>779839471</code>, from mouse <code>760960653</code>.
+          The original analysis focused on seven exported regions: VISp, VISl, VISam, VISpm, VISrl, CA1, and DG. These regions create a
           field that includes visual cortical areas as well as hippocampal structures associated with memory, transition, and
           contextual organization.
         </p>
@@ -315,7 +315,7 @@ P=D^{-1}K,
           with.
         </p>
 
-        <h2>Encoding and Decoding</h2>
+        <h2>Encoding and Decoding: First Study</h2>
         <EssayFigure
           src={encodingDemoImage}
           alt="Encoding interface showing image input translated into predicted regional topological coordinates"
@@ -346,17 +346,25 @@ P=D^{-1}K,
         </p>
         <EssayFigure src={conditionalVaeNaturalScenesImage} alt="Conditional VAE reconstructions of natural scene stimuli" />
 
+        <h2>Natural Scenes Across 31 Mice</h2>
+        <p>
+          The photo study pools 4,700 units across 14 regions and 31 mice. Each of the 118 photographs has a state with three
+          principal components per region. The first 20 presentations define the early response anchors. The last ten provide
+          a separate measure of the average response 50 to 200 milliseconds after onset. These recordings were not simultaneous
+          across mice. Encoding compares measured rates with predictions from a model fitted without the selected photograph.
+        </p>
+        <p>
+          Decoding separates two questions. Matching pooled responses to a known gallery identified 104 of 118 photographs
+          using six visual areas. Estimating luminance for held-out photographs reduced mean squared pixel error by 4.87%
+          compared with predicting the training mean. The gallery score measures identification, not reconstruction accuracy.
+        </p>
+        <p>
+          Six areas passed the graph repeatability and readout checks: VISp, VISam, VISrl, VISl, VISpm and VISal. Each has
+          its own network of response states. No dominant loop was confirmed. Studio uses eight diffusion coordinates per
+          area for synthesis and only three display dimensions for the glass surface. Changing one regional target while
+          retaining five others produces a synthetic variation, not the original photograph or a new neural measurement.
+        </p>
         <h2>The Website as Interface</h2>
-        <p>
-          The website is the project's public-facing research artifact. It does not simply document the pipeline; it presents the
-          pipeline as an interface.
-        </p>
-        <p>
-          On the home screen, <em>Topology of Mind</em> is introduced as a mapping of visual experience into the hidden geometry of
-          neural activity. The page foregrounds the scale of the data: seven regions, 222,537 visual rows, and 182,703 samples per
-          region. The manifold selector lets the viewer move between PCA, UMAP, and topological coordinate fields, presenting the
-          dataset as a set of navigable spatial hypotheses rather than a static chart.
-        </p>
         <p>
           The Dataset tab links stimulus conditions to brain anatomy and neural signal traces. It places natural scenes, gratings,
           and other controlled inputs beside regional units and probe positions, making the apparatus of measurement visible. The
@@ -366,12 +374,11 @@ P=D^{-1}K,
         <EssayFigure
           src={decodingDemoImage}
           alt="Website decoding interface for selecting topological states and generating image output"
+          caption="The original single-session decoding prototype."
         />
         <p>
-          The Encoding tab tests the forward relation from image to coordinate. An uploaded image or webcam frame can be
-          interpreted through the trained model, producing predicted coordinates for each region and highlighting their positions
-          within the topology atlas. The Decoding tab moves in the reverse direction. It lets the viewer adjust region-specific
-          coordinates and request an image implied by that configuration. Together, these tabs make the central question tangible:
+          The public study uses published response states and derived estimates. Personal photographs and individual camera
+          frames remain part of the private, local experiment. The distinction matters for the central design question:
           if experience can be placed in a coordinate system, what kinds of authorship become possible?
         </p>
 

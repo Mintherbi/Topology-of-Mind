@@ -1,6 +1,6 @@
 export type RegionKey = 'VISp' | 'VISl' | 'VISam' | 'VISpm' | 'VISrl' | 'CA1' | 'DG';
 
-export type AppTab = 'HOME' | 'ABOUT' | 'DATASET' | 'TOPOLOGY' | 'ENCODING' | 'DECODING';
+export type AppTab = 'HOME' | 'ABOUT' | 'DATASET' | 'TOPOLOGY' | 'ENCODING' | 'DECODING' | 'STUDIO';
 
 export type RenderQuality = 'balanced' | 'high' | 'fallback';
 

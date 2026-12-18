@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { loadSiteData } from './dataClient';
 import { fallbackSiteData } from './fallbackData';
 import type { AppTab, SiteData } from './types';
@@ -6,12 +6,19 @@ import HomePage from './pages/HomePage';
 import AboutPage from './pages/AboutPage';
 import DatasetPage from './pages/DatasetPage';
 import TopologyPage from './pages/TopologyPage';
-import EncodingPage from './pages/EncodingPage';
-import DecodingPage from './pages/DecodingPage';
+import type { StudySelection } from './visitorClient';
 
-const tabs: AppTab[] = ['HOME', 'ABOUT', 'DATASET', 'TOPOLOGY', 'ENCODING', 'DECODING'];
+const PhotoStudyPage = lazy(() => import('./pages/PhotoStudyPage'));
+const StudioPage = lazy(() => import('./pages/StudioPage'));
+const tabs: AppTab[] = ['HOME', 'ABOUT', 'DATASET', 'TOPOLOGY', 'ENCODING', 'DECODING', 'STUDIO'];
 
-function renderPage(activeTab: AppTab, data: SiteData) {
+function currentTab(): AppTab {
+  const hash = window.location.hash.slice(1).toUpperCase();
+  return tabs.find(tab => tab === hash) ?? 'HOME';
+}
+
+function renderPage(activeTab: AppTab, data: SiteData, selection: StudySelection | null,
+                    onSelection: (pick: StudySelection) => void) {
   switch (activeTab) {
     case 'HOME':
       return <HomePage data={data} />;
@@ -22,18 +29,26 @@ function renderPage(activeTab: AppTab, data: SiteData) {
     case 'TOPOLOGY':
       return <TopologyPage data={data} />;
     case 'ENCODING':
-      return <EncodingPage data={data} />;
     case 'DECODING':
-      return <DecodingPage data={data} />;
+      return <Suspense fallback={<div className="studio-status" role="status">Loading natural scenes</div>}>
+        <PhotoStudyPage mode={activeTab} selection={selection} onSelection={onSelection} />
+      </Suspense>;
+    case 'STUDIO':
+      return <Suspense fallback={<div className="studio-status" role="status">Loading studio</div>}>
+        <StudioPage selection={selection} onSelection={onSelection} />
+      </Suspense>;
   }
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<AppTab>('HOME');
+  const [activeTab, setActiveTab] = useState<AppTab>(currentTab);
   const [data, setData] = useState<SiteData>(fallbackSiteData);
   const [isTopbarHidden, setIsTopbarHidden] = useState(false);
+  const [selection, setSelection] = useState<StudySelection | null>(null);
+  const needsSiteData = !['ENCODING', 'DECODING', 'STUDIO'].includes(activeTab) && data === fallbackSiteData;
 
   useEffect(() => {
+    if (!needsSiteData) return;
     let cancelled = false;
     loadSiteData().then((loaded) => {
       if (!cancelled) {
@@ -43,17 +58,21 @@ export default function App() {
     return () => {
       cancelled = true;
     };
+  }, [needsSiteData]);
+
+  useEffect(() => {
+    const update = () => {
+      setIsTopbarHidden(false);
+      setActiveTab(currentTab());
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    };
+    window.addEventListener('hashchange', update);
+    return () => window.removeEventListener('hashchange', update);
   }, []);
 
   useEffect(() => {
     const mobileQuery = window.matchMedia('(max-width: 860px)');
-    const scrollTarget = activeTab === 'DECODING'
-      ? document.querySelector<HTMLElement>('[data-scroll-container="decoding"]')
-      : window;
-    if (!scrollTarget) return;
-
-    const getScrollTop = () => scrollTarget instanceof HTMLElement ? scrollTarget.scrollTop : window.scrollY;
-    let lastScrollTop = getScrollTop();
+    let lastScrollTop = window.scrollY;
     let accumulatedDistance = 0;
     let scrollDirection = 0;
 
@@ -63,7 +82,7 @@ export default function App() {
         return;
       }
 
-      const scrollTop = getScrollTop();
+      const scrollTop = window.scrollY;
       const delta = scrollTop - lastScrollTop;
       const nextDirection = Math.sign(delta);
       if (nextDirection !== 0) {
@@ -87,21 +106,19 @@ export default function App() {
       if (!mobileQuery.matches) setIsTopbarHidden(false);
     };
 
-    scrollTarget.addEventListener('scroll', handleScroll, { passive: true });
+    window.addEventListener('scroll', handleScroll, { passive: true });
     mobileQuery.addEventListener('change', handleBreakpointChange);
     return () => {
-      scrollTarget.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('scroll', handleScroll);
       mobileQuery.removeEventListener('change', handleBreakpointChange);
     };
   }, [activeTab]);
 
   const navigateToTab = (tab: AppTab) => {
+    if (tab !== activeTab) window.location.hash = tab.toLowerCase();
     setIsTopbarHidden(false);
     setActiveTab(tab);
     window.scrollTo({ top: 0, behavior: 'auto' });
-    window.requestAnimationFrame(() => {
-      document.querySelector<HTMLElement>('[data-scroll-container="decoding"]')?.scrollTo({ top: 0, behavior: 'auto' });
-    });
   };
 
   return (
@@ -129,7 +146,7 @@ export default function App() {
           ))}
         </nav>
       </header>
-      <main className="app-main">{renderPage(activeTab, data)}</main>
+      <main className="app-main">{renderPage(activeTab, data, selection, setSelection)}</main>
       <footer className="app-footer">
         <span>{data.manifest?.generatedAt ? `Data: ${data.manifest.generatedAt}` : 'Data: local fallback'}</span>
       </footer>
