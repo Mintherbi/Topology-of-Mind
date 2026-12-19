@@ -3,11 +3,12 @@ import { loadSiteData } from './dataClient';
 import { fallbackSiteData } from './fallbackData';
 import type { AppTab, SiteData } from './types';
 import HomePage from './pages/HomePage';
-import AboutPage from './pages/AboutPage';
-import DatasetPage from './pages/DatasetPage';
-import TopologyPage from './pages/TopologyPage';
+import type { StudioMemory } from './pages/StudioPage';
 import type { StudySelection } from './visitorClient';
 
+const AboutPage = lazy(() => import('./pages/AboutPage'));
+const DatasetPage = lazy(() => import('./pages/DatasetPage'));
+const TopologyPage = lazy(() => import('./pages/TopologyPage'));
 const PhotoStudyPage = lazy(() => import('./pages/PhotoStudyPage'));
 const StudioPage = lazy(() => import('./pages/StudioPage'));
 const tabs: AppTab[] = ['HOME', 'ABOUT', 'DATASET', 'TOPOLOGY', 'ENCODING', 'DECODING', 'STUDIO'];
@@ -18,16 +19,18 @@ function currentTab(): AppTab {
 }
 
 function renderPage(activeTab: AppTab, data: SiteData, selection: StudySelection | null,
-                    onSelection: (pick: StudySelection) => void) {
+                    onSelection: (pick: StudySelection) => void, studio: StudioMemory) {
   switch (activeTab) {
     case 'HOME':
-      return <HomePage data={data} />;
+      return <HomePage selection={selection} onSelection={onSelection} />;
     case 'ABOUT':
-      return <AboutPage />;
+      return <Suspense fallback={<div className="studio-status" role="status">Loading project</div>}><AboutPage /></Suspense>;
     case 'DATASET':
-      return <DatasetPage data={data} />;
+      return <Suspense fallback={<div className="studio-status" role="status">Loading dataset</div>}><DatasetPage data={data} /></Suspense>;
     case 'TOPOLOGY':
-      return <TopologyPage data={data} />;
+      return <Suspense fallback={<div className="studio-status" role="status">Loading response geometry</div>}>
+        <TopologyPage selection={selection} onSelection={onSelection} />
+      </Suspense>;
     case 'ENCODING':
     case 'DECODING':
       return <Suspense fallback={<div className="studio-status" role="status">Loading natural scenes</div>}>
@@ -35,7 +38,7 @@ function renderPage(activeTab: AppTab, data: SiteData, selection: StudySelection
       </Suspense>;
     case 'STUDIO':
       return <Suspense fallback={<div className="studio-status" role="status">Loading studio</div>}>
-        <StudioPage selection={selection} onSelection={onSelection} />
+        <StudioPage selection={selection} onSelection={onSelection} {...studio} />
       </Suspense>;
   }
 }
@@ -45,7 +48,8 @@ export default function App() {
   const [data, setData] = useState<SiteData>(fallbackSiteData);
   const [isTopbarHidden, setIsTopbarHidden] = useState(false);
   const [selection, setSelection] = useState<StudySelection | null>(null);
-  const needsSiteData = !['ENCODING', 'DECODING', 'STUDIO'].includes(activeTab) && data === fallbackSiteData;
+  const [records, setRecords] = useState<StudioMemory['records']>({});
+  const needsSiteData = activeTab === 'DATASET' && data === fallbackSiteData;
 
   useEffect(() => {
     if (!needsSiteData) return;
@@ -146,7 +150,7 @@ export default function App() {
           ))}
         </nav>
       </header>
-      <main className="app-main">{renderPage(activeTab, data, selection, setSelection)}</main>
+      <main className="app-main">{renderPage(activeTab, data, selection, setSelection, { records, onRecords: setRecords })}</main>
       <footer className="app-footer">
         <span>{data.manifest?.generatedAt ? `Data: ${data.manifest.generatedAt}` : 'Data: local fallback'}</span>
       </footer>

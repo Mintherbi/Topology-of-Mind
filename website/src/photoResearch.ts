@@ -37,7 +37,7 @@ export interface PhotoResearch {
     }[];
     responseWindowMs: number[];
   };
-  metrics: { mice: number; units: number; photos: number; test_repeats: number; unseen_pixel_skill: number };
+  metrics: { mice: number; units: number; photos: number; train_repeats: number; test_repeats: number; unseen_pixel_skill: number };
   encoding: { region: string; hz_pearson: number; hz_mae: number; pc_pearson: number }[];
   retrieval: { group: string; top1_hits: number; top1: number }[];
   observations: Observation[];
@@ -101,4 +101,74 @@ export async function loadResearch(signal: AbortSignal) {
   const response = await fetch(photoAsset('manifest.json'), { signal, cache: 'no-cache' });
   if (!response.ok) throw new Error('Photo data unavailable');
   return checkResearch(await response.json());
+}
+
+export interface ResponseGeometry {
+  earlyHz: number[];
+  singleHz: number[];
+  umap: Triple[];
+  displayXYZ: Triple[];
+  distances: number[];
+  neighbors: number;
+  links: number[];
+  sharedLinks: number[];
+  radius: number;
+  intervals: [number, number][];
+  distanceRho: number;
+  edgeDice: number;
+  loopQ: number;
+  dominantLoop: boolean;
+}
+
+interface GeometryRelease {
+  release: string;
+  atlasId: string;
+  sceneIds: number[];
+  regions: Record<string, ResponseGeometry>;
+}
+
+export function pairIndex(size: number, first: number, second: number) {
+  const row = Math.min(first, second);
+  const column = Math.max(first, second);
+  return row * (2 * size - row - 1) / 2 + column - row - 1;
+}
+
+export function checkGeometry(study: PhotoResearch, file: GeometryRelease) {
+  const count = study.observations.length;
+  const pairs = count * (count - 1) / 2;
+  if (file.release !== 'response-geometry-v1' || file.atlasId !== study.atlasId ||
+      !validVector(file.sceneIds, count) || file.sceneIds.some((id, index) => id !== study.observations[index].sceneId) ||
+      Object.keys(file.regions).length !== study.model.regions.length) throw new Error('Mismatched response atlas');
+
+  for (const region of study.model.regions) {
+    const area = file.regions[region];
+    const validLinks = (indices: number[]) => Array.isArray(indices) && indices.every((id, index) =>
+      Number.isInteger(id) && id >= 0 && id < pairs && (!index || id > indices[index - 1]));
+    if (!area || !validVector(area.distances, pairs) || area.distances.some(value => value < 0) ||
+        ![area.earlyHz, area.singleHz].every(values => validVector(values, count) && values.every(value => value >= 0)) ||
+        ![area.umap, area.displayXYZ].every(points => points.length === count && points.every(point => validVector(point, 3))) ||
+        !validLinks(area.links) || !validLinks(area.sharedLinks) || area.neighbors !== 5 || !area.links.length ||
+        !area.intervals.every(bar => validVector(bar, 2) && bar[0] >= 0 && bar[0] <= bar[1]) ||
+        !Number.isFinite(area.radius) || area.radius <= 0 || !Number.isFinite(area.distanceRho) || Math.abs(area.distanceRho) > 1 ||
+        ![area.loopQ, area.edgeDice].every(value => Number.isFinite(value) && value >= 0 && value <= 1) ||
+        typeof area.dominantLoop !== 'boolean') throw new Error(`Invalid ${region} measurements`);
+    const links = new Set(area.links);
+    if (area.sharedLinks.some(id => !links.has(id))) throw new Error(`Unmatched repeated link in ${region}`);
+    const graph = study.graphs[region];
+    if (graph && (graph.edges.length !== links.size || graph.edges.some(edge => {
+      const index = pairIndex(count, edge.fromId, edge.toId);
+      return !links.has(index) || Math.abs(area.distances[index] - edge.length) > 1e-7;
+    }) || graph.nodes.some(node => node.displayXYZ.some((value, axis) => Math.abs(area.displayXYZ[node.id][axis] - value) > 1e-7)))) {
+      throw new Error(`Different ${region} graph in Studio`);
+    }
+  }
+  return file.regions;
+}
+
+export async function loadResponseGeometry(signal: AbortSignal) {
+  const [study, response] = await Promise.all([
+    loadResearch(signal), fetch(photoAsset('geometry.json'), { signal, cache: 'no-cache' })
+  ]);
+  if (!response.ok) throw new Error('Response geometry unavailable');
+  return { study, geometry: checkGeometry(study, await response.json()) };
 }

@@ -1,11 +1,12 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
 import * as THREE from 'three';
-import { ConvexHull } from 'three/addons/math/ConvexHull.js';
+import { glassMaterial, responseSurface } from '../utils/responseSurface';
+import type { StudioMode } from '../utils/studioRoutes';
 import type { Position, Route } from '../visitorClient';
 
 interface DisplayGraph {
   nodes: { displayXYZ: [number, number, number] }[];
-  edges: { fromId: number; toId: number }[];
+  edges: { fromId: number; toId: number; length: number }[];
 }
 
 interface StudioGraphProps {
@@ -13,64 +14,34 @@ interface StudioGraphProps {
   route: Route;
   position: Position;
   rotate: boolean;
+  mode?: StudioMode;
   readOnly?: boolean;
+  thickness?: number;
   zoom: number;
-  onSelect: (id: number) => void;
+  onSelect: (id: number, stroke?: number[]) => void;
 }
 
-function membrane(points: THREE.Vector3[]) {
-  const { faces } = new ConvexHull().setFromPoints(points);
-  const geometry = new THREE.SphereGeometry(1, 144, 96);
-  const vertices = geometry.attributes.position;
-  const direction = new THREE.Vector3();
-  for (let index = 0; index < vertices.count; index++) {
-    direction.fromBufferAttribute(vertices, index).normalize();
-    let support = 0;
-    for (const face of faces) {
-      support += Math.max(0, direction.dot(face.normal) / (face.constant + .024)) ** 5;
+const defaultView = new THREE.Euler(-.24, .65, -.1, 'YXZ');
+
+function projection(atlas: DisplayGraph) {
+  const vertices = atlas.nodes.map(node => new THREE.Vector3(...node.displayXYZ));
+  const points = vertices.map(() => new THREE.Vector3());
+  const bounds = new THREE.Box3();
+  const center = new THREE.Vector3();
+  const extent = new THREE.Vector3();
+  function update(rotation: THREE.Quaternion, width: number, height: number, zoom = 1, margin = 0) {
+    points.forEach((point, index) => point.copy(vertices[index]).applyQuaternion(rotation));
+    bounds.setFromPoints(points).expandByScalar(margin);
+    bounds.getCenter(center);
+    bounds.getSize(extent);
+    const scale = zoom * Math.min((width - 40) / extent.x, (height - 38) / extent.y);
+    for (const point of points) {
+      point.sub(center);
+      point.set(width / 2 + point.x * scale, height / 2 - point.y * scale, point.z);
     }
-    const radius = (support / faces.length) ** (-1 / 5);
-    const wave = Math.sin(3.7 * direction.x + direction.y) * Math.sin(3.1 * direction.y + direction.z);
-    direction.multiplyScalar(radius * (.92 + .055 * wave));
-    vertices.setXYZ(index, direction.x, direction.y, direction.z);
+    return scale;
   }
-  geometry.computeVertexNormals();
-  const material = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    uniforms: { time: { value: 0 } },
-    vertexShader: `
-      varying vec3 facing, local;
-      uniform float time;
-      void main() {
-        local = position;
-        facing = normalMatrix * normal;
-        float ripple = .015 * sin(6. * position.x + time) * cos(position.y * 5. - time);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position + normal * ripple, 1.);
-      }`,
-    fragmentShader: `
-      varying vec3 facing, local;
-      uniform float time;
-      float ribbon(float distance, float width) { return exp(-distance * distance / width); }
-      void main() {
-        vec3 norm = normalize(facing);
-        vec3 ray = reflect(vec3(0., 0., -1.), norm);
-        float rim = pow(1. - abs(norm.z), 1.65);
-        float flow = ray.y - ray.x * .25 + .23 * sin(local.y * 6. + local.z * 4. + time * .5);
-        float light = ribbon(flow - .63, .024) * smoothstep(-.15, .7, -ray.x);
-        light += .68 * ribbon(flow + .72, .002) + .4 * ribbon(flow + .64, .00075);
-        light += .86 * ribbon(norm.z - .185, .006) + pow(max(0., dot(ray, normalize(vec3(-.6,.48,.7)))), 20.);
-        float curve = local.y * 10. + 1.9 * sin(local.x * 4. - local.z * 3. + time * .15);
-        float lines = ribbon(sin(curve * 4.), .009) * .27;
-        vec3 tint = mix(vec3(.18,.74,.78), vec3(.71,1.,.83), .5 + .45 * sin(local.x * 5. + local.z * 3.));
-        tint = mix(tint, vec3(.2,.38,.66), smoothstep(.24,.95, -norm.y + .27 * norm.x) * .8);
-        tint = mix(tint, vec3(.06,.31,.41), rim);
-        tint = mix(tint, vec3(1.,.73,.61), .55 * ribbon(norm.z - .30, .015) * abs(norm.x));
-        tint = mix(tint, vec3(1.), clamp(light + lines, 0., 1.));
-        gl_FragColor = vec4(tint, clamp(.36 + .53 * rim + .52 * light + .6 * lines, 0., 1.));
-      }`
-  });
-  return new THREE.Mesh(geometry, material);
+  return { points, center, update };
 }
 
 function drawNetwork(context: CanvasRenderingContext2D, atlas: DisplayGraph, points: THREE.Vector3[],
@@ -97,19 +68,21 @@ function drawNetwork(context: CanvasRenderingContext2D, atlas: DisplayGraph, poi
   for (const point of points) {
     dot(point, radius * (1 + point.z * .45), point.z > 0 ? '#0d5964' : '#177d89bd', '#e1ffffbf', .85);
   }
-  const origin = points[route.ids[0]];
-  context.beginPath();
-  context.moveTo(origin.x, origin.y);
-  for (const id of route.ids) context.lineTo(points[id].x, points[id].y);
-  context.lineJoin = 'round';
-  context.lineWidth = 6;
-  context.strokeStyle = '#ffffffcf';
-  context.stroke();
-  context.lineWidth = 3.5;
-  context.strokeStyle = '#eb522c';
-  context.stroke();
-  for (const id of route.ids) dot(points[id], radius + 1.6, '#ed5329', '#fff', 1.5);
-  dot(origin, 6.5, '#113941', 'white', 2.5);
+  if (route.ids.length > 1) {
+    const origin = points[route.ids[0]];
+    context.beginPath();
+    context.moveTo(origin.x, origin.y);
+    for (const id of route.ids) context.lineTo(points[id].x, points[id].y);
+    context.lineJoin = 'round';
+    context.lineWidth = 6;
+    context.strokeStyle = '#ffffffcf';
+    context.stroke();
+    context.lineWidth = 3.5;
+    context.strokeStyle = '#eb522c';
+    context.stroke();
+    for (const id of route.ids) dot(points[id], radius + 1.6, '#ed5329', '#fff', 1.5);
+    dot(origin, 6.5, '#113941', 'white', 2.5);
+  }
   const cursor = new THREE.Vector3().lerpVectors(points[selection.fromId], points[selection.toId], selection.position);
   dot(cursor, 14, '#fd612d24', '#ff603a', 1.5);
   dot(cursor, 7.5, '#ed5022', 'white', 2.5);
@@ -136,10 +109,11 @@ function drawNetwork(context: CanvasRenderingContext2D, atlas: DisplayGraph, poi
   context.fillText(tag, left + 31, top + 18);
 }
 
-export default function StudioGraph({ atlas, route, position, rotate, readOnly, zoom, onSelect }: StudioGraphProps) {
+export default function StudioGraph({ atlas, route, position, rotate, mode = 'point', readOnly, thickness = 1, zoom, onSelect }: StudioGraphProps) {
   const surface = useRef<HTMLCanvasElement>(null);
   const network = useRef<HTMLCanvasElement>(null);
-  const current = useEffectEvent(() => ({ route, position, rotate, zoom, onSelect }));
+  const membrane = useRef<THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null>(null);
+  const current = useEffectEvent(() => ({ route, position, rotate, mode, zoom, onSelect }));
   const targetId = route.ids[route.ids.length - 1];
 
   useEffect(() => {
@@ -150,23 +124,16 @@ export default function StudioGraph({ atlas, route, position, rotate, readOnly, 
     const renderer = webgl && new THREE.WebGLRenderer({ canvas: volume, context: webgl, alpha: true, antialias: true });
     const scene = new THREE.Scene();
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 20);
-    const points = atlas.nodes.map(node => new THREE.Vector3(...node.displayXYZ));
-    const shell = membrane(points);
+    const chart = projection(atlas);
+    const shell = new THREE.Mesh(new THREE.BufferGeometry(), glassMaterial());
+    shell.visible = false;
+    membrane.current = shell;
     scene.add(shell);
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const bounds = new THREE.Box3();
-    const samples: THREE.Vector3[] = [];
-    const vertices = shell.geometry.attributes.position;
-    for (let index = 0; index < vertices.count; index += 7) {
-      samples.push(new THREE.Vector3().fromBufferAttribute(vertices, index));
-    }
-    const projected = points.map(() => new THREE.Vector3());
-    const rotated = new THREE.Vector3();
-    const center = new THREE.Vector3();
-    const extent = new THREE.Vector3();
-    let width = 0, height = 0, yaw = .65, pitch = -.24, hover = -1;
+    let width = 0, height = 0, yaw = defaultView.y, pitch = defaultView.x, hover = -1;
     let elapsed = 0, previous = 0, animation = 0;
-    let drag: { rotate: boolean; left: number; top: number; yaw: number; pitch: number } | null = null;
+    let drag: { rotate: boolean; left: number; top: number; yaw: number; pitch: number;
+      stroke?: { ids: number[]; trace: Path2D } } | null = null;
     const resize = new ResizeObserver(() => {
       width = plot.clientWidth;
       height = plot.clientHeight;
@@ -187,29 +154,25 @@ export default function StudioGraph({ atlas, route, position, rotate, readOnly, 
       previous = now;
       shell.rotation.set(pitch + .04 * Math.sin(elapsed * .5), yaw + .12 * Math.sin(elapsed * .34), -.1, 'YXZ');
       shell.material.uniforms.time.value = elapsed;
-      bounds.makeEmpty();
-      for (const point of samples) bounds.expandByPoint(rotated.copy(point).applyQuaternion(shell.quaternion));
-      bounds.getCenter(center);
-      bounds.getSize(extent);
-      const scale = state.zoom * Math.min((width - 40) / extent.x, (height - 38) / extent.y);
+      const scale = chart.update(shell.quaternion, width, height, state.zoom, shell.geometry.userData.margin);
       const halfWidth = width / (2 * scale), halfHeight = height / (2 * scale);
       Object.assign(camera, { left: -halfWidth, right: halfWidth, top: halfHeight, bottom: -halfHeight });
-      camera.position.set(center.x, center.y, 6);
+      camera.position.set(chart.center.x, chart.center.y, 6);
       camera.updateProjectionMatrix();
-      projected.forEach((point, index) => {
-        point.copy(points[index]).applyQuaternion(shell.quaternion).sub(center);
-        point.set(width / 2 + point.x * scale, height / 2 - point.y * scale, point.z);
-      });
       renderer?.render(scene, camera);
-      drawNetwork(context, atlas, projected, state.route, state.position, hover, width, height);
+      drawNetwork(context, atlas, chart.points, state.route, state.position, hover, width, height);
+      if (drag?.stroke) {
+        context.lineWidth = 2;
+        context.strokeStyle = '#e9572b99';
+        context.stroke(drag.stroke.trace);
+      }
     }
     animation = window.requestAnimationFrame(draw);
 
-    function nearest(event: PointerEvent) {
-      const rect = plot.getBoundingClientRect();
+    function nearest(left: number, top: number) {
       let best = -1, distance = Math.max(25, Math.min(width, height) * .11);
-      projected.forEach((point, index) => {
-        const separation = Math.hypot(point.x - (event.clientX - rect.left), point.y - (event.clientY - rect.top));
+      chart.points.forEach((point, index) => {
+        const separation = Math.hypot(point.x - left, point.y - top);
         if (separation < distance) {
           distance = separation;
           best = index;
@@ -217,37 +180,81 @@ export default function StudioGraph({ atlas, route, position, rotate, readOnly, 
       });
       return best;
     }
+    function traceTo(left: number, top: number, finish = false) {
+      if (!drag?.stroke) return;
+      const { ids, trace } = drag.stroke;
+      const distance = Math.hypot(left - drag.left, top - drag.top);
+      const spacing = Math.max(6, Math.min(width, height) * .018);
+      if (distance < spacing && !finish) return;
+      const steps = Math.ceil(distance / spacing);
+      const count = ids.length;
+      for (let step = 1; step <= steps; step++) {
+        const id = nearest(THREE.MathUtils.lerp(drag.left, left, step / steps), THREE.MathUtils.lerp(drag.top, top, step / steps));
+        if (id >= 0 && id !== ids[ids.length - 1]) ids.push(id);
+      }
+      trace.lineTo(left, top);
+      drag.left = left;
+      drag.top = top;
+      if (count !== ids.length) current().onSelect(ids[ids.length - 1], ids.slice());
+    }
     plot.onpointerdown = event => {
       if (!event.isPrimary || event.button !== 0) return;
-      const id = nearest(event);
-      drag = { rotate: current().rotate || id < 0, left: event.clientX, top: event.clientY, yaw, pitch };
+      const state = current();
+      const left = event.offsetX, top = event.offsetY;
+      const id = nearest(left, top);
+      drag = { rotate: state.rotate || (id < 0 && state.mode !== 'draw'), left, top, yaw, pitch };
       plot.setPointerCapture(event.pointerId);
-      if (!drag.rotate) current().onSelect(id);
+      if (!drag.rotate && state.mode === 'draw') {
+        drag.stroke = { ids: id < 0 ? [] : [id], trace: new Path2D() };
+        drag.stroke.trace.moveTo(left, top);
+      }
+      if (!drag.rotate && id >= 0) state.onSelect(id, drag.stroke?.ids.slice());
       hover = -1;
     };
     plot.onpointermove = event => {
       if (!event.isPrimary) return;
       if (drag?.rotate) {
-        yaw = drag.yaw + (event.clientX - drag.left) * .009;
-        pitch = THREE.MathUtils.clamp(drag.pitch + (event.clientY - drag.top) * .009, -1.45, 1.45);
+        yaw = drag.yaw + (event.offsetX - drag.left) * .009;
+        pitch = THREE.MathUtils.clamp(drag.pitch + (event.offsetY - drag.top) * .009, -1.45, 1.45);
+      } else if (drag?.stroke) {
+        traceTo(event.offsetX, event.offsetY);
       } else {
-        const id = current().rotate ? -1 : nearest(event);
-        if (drag && id >= 0 && id !== hover) current().onSelect(id);
+        const state = current();
+        const id = state.rotate ? -1 : nearest(event.offsetX, event.offsetY);
+        if (drag && state.mode === 'point' && id >= 0 && id !== hover) state.onSelect(id);
         hover = id;
-        plot.style.cursor = id < 0 ? 'grab' : 'crosshair';
+        plot.style.cursor = state.rotate || (id < 0 && state.mode !== 'draw') ? 'grab' : 'crosshair';
       }
     };
+    plot.onpointerup = event => { if (event.isPrimary) traceTo(event.offsetX, event.offsetY, true); };
     plot.onlostpointercapture = () => { drag = null; hover = -1; };
     plot.onpointerleave = () => { hover = -1; };
     return () => {
       window.cancelAnimationFrame(animation);
       resize.disconnect();
-      plot.onpointerdown = plot.onpointermove = plot.onpointerleave = plot.onlostpointercapture = null;
+      plot.onpointerdown = plot.onpointermove = plot.onpointerup = plot.onpointerleave = plot.onlostpointercapture = null;
+      membrane.current = null;
       shell.geometry.dispose();
       shell.material.dispose();
       renderer?.dispose();
     };
   }, [atlas]);
+
+  useEffect(() => {
+    const shell = membrane.current;
+    if (!shell) return;
+    shell.visible = thickness > 0;
+    if (!thickness || shell.geometry.userData.thickness === thickness) return;
+    const rebuild = () => {
+      const points = atlas.nodes.map(node => new THREE.Vector3(...node.displayXYZ));
+      const geometry = responseSurface(points, atlas.edges, thickness);
+      shell.geometry.dispose();
+      shell.geometry = geometry;
+    };
+    if (!shell.geometry.hasAttribute('position')) return rebuild();
+    const timer = window.setTimeout(rebuild, 85);
+    return () => window.clearTimeout(timer);
+  }, [atlas, thickness]);
 
   return (
     <div className="studio-graph">

@@ -1,14 +1,18 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import * as THREE from 'three';
-import type { StepLayout, TopologyStepKey } from '../utils/topologyLayouts';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { Droplet, Minus, Orbit, Plus, RotateCcw } from 'lucide-react';
+import { glassMaterial, responseSurface } from '../utils/responseSurface';
+import { TRIANGLE_CAP, type StepLayout, type TopologyStepKey } from '../utils/topologyLayouts';
 import { createCircularPointTexture } from '../utils/threePointTexture';
 
 interface TopologyMorphSceneProps {
   layouts: Record<TopologyStepKey, StepLayout>;
   activeStep: TopologyStepKey;
   currentFrame: number;
+  onSelect: (id: number) => void;
+  paused: boolean;
   color: string;
-  stateCoordinateText?: string;
   className?: string;
   transitionDurationMs?: number;
 }
@@ -41,7 +45,7 @@ interface PcAxisVisual {
 
 interface SceneObjects {
   scene: THREE.Scene;
-  camera: THREE.PerspectiveCamera;
+  camera: THREE.OrthographicCamera;
   renderer: THREE.WebGLRenderer;
   group: THREE.Group;
   axisGroup: THREE.Group;
@@ -51,7 +55,6 @@ interface SceneObjects {
   axisLabels: AxisLabelSprite[];
   pcAxisGroup: THREE.Group;
   pcAxes: PcAxisVisual[];
-  coordinateLabel: AxisLabelSprite;
   pointCloud: THREE.Points;
   pointsGeometry: THREE.BufferGeometry;
   pointMaterial: THREE.PointsMaterial;
@@ -64,20 +67,11 @@ interface SceneObjects {
   highlight: THREE.Mesh;
   highlightMaterial: THREE.MeshBasicMaterial;
   highlightGeometry: THREE.SphereGeometry;
-  edgeCount: number;
-  triangleCount: number;
 }
 
 const STATE_AXIS_LENGTH = 1.46;
-const HIGHLIGHT_DAMPING = 12;
-const PC_VECTOR_LENGTH = 1.12;
 const PC_AXIS_LENGTH = 1.42;
 const PC_HEAD_HEIGHT = 0.14;
-const PC_VECTOR_DIRECTIONS = [
-  new THREE.Vector3(1.02, 0.36, 0.18).normalize(),
-  new THREE.Vector3(-0.3, 0.96, 0.28).normalize(),
-  new THREE.Vector3(-0.2, -0.26, 1.04).normalize()
-];
 const PC_AXIS_DIRECTIONS = [
   new THREE.Vector3(1, 0, 0),
   new THREE.Vector3(0, 1, 0),
@@ -101,11 +95,7 @@ function easeInOut(value: number): number {
 }
 
 function layoutSignature(layout: StepLayout): string {
-  const first = layout.points[0];
-  const middle = layout.points[Math.floor(layout.points.length / 2)];
-  const last = layout.points[layout.points.length - 1];
-  const parts = [first, middle, last].filter(Boolean).map((point) => `${point.x.toFixed(3)},${point.y.toFixed(3)},${point.z.toFixed(3)}`);
-  return `${layout.key}:${layout.points.length}:${parts.join('|')}`;
+  return JSON.stringify([layout.key, layout.axes, layout.points]);
 }
 
 function positionsFromLayout(layout: StepLayout): Float32Array {
@@ -133,11 +123,9 @@ function coordinateGradientColor(value: number): THREE.Color {
   return new THREE.Color(TOPOLOGY_COORDINATE_STOPS[TOPOLOGY_COORDINATE_STOPS.length - 1].color);
 }
 
-function colorForPoint(baseColor: string, value: number, index: number, layoutKey: TopologyStepKey): THREE.Color {
+function colorForPoint(baseColor: string, value: number, layoutKey: TopologyStepKey): THREE.Color {
   if (layoutKey === 'topology') return coordinateGradientColor(value);
-  const normalizedValue = clamp(value, 0, 1);
-  const phase = (index % 17) / 17;
-  return new THREE.Color(baseColor).lerp(new THREE.Color(0xf8f9f8), 0.08 + normalizedValue * 0.18 + phase * 0.05);
+  return new THREE.Color(baseColor).lerp(new THREE.Color(0x66c9bb), clamp(value, 0, 1));
 }
 
 function createPointGeometry(layout: StepLayout, color: string): THREE.BufferGeometry {
@@ -147,7 +135,7 @@ function createPointGeometry(layout: StepLayout, color: string): THREE.BufferGeo
   const sizes = new Float32Array(layout.points.length);
 
   layout.points.forEach((point, index) => {
-    const pointColor = colorForPoint(color, point.value, index, layout.key);
+    const pointColor = colorForPoint(color, point.value, layout.key);
     const offset = index * 3;
     colors[offset] = pointColor.r;
     colors[offset + 1] = pointColor.g;
@@ -165,7 +153,7 @@ function updatePointColors(objects: SceneObjects, layout: StepLayout, color: str
   const colorAttr = objects.pointCloud.geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
   if (!colorAttr || colorAttr.count !== layout.points.length) return;
   layout.points.forEach((point, index) => {
-    const pointColor = colorForPoint(color, point.value, index, layout.key);
+    const pointColor = colorForPoint(color, point.value, layout.key);
     colorAttr.setXYZ(index, pointColor.r, pointColor.g, pointColor.b);
   });
   colorAttr.needsUpdate = true;
@@ -178,14 +166,11 @@ function replacePointGeometry(objects: SceneObjects, layout: StepLayout, color: 
   objects.pointsGeometry = geometry;
 }
 
-function replaceLineGeometry(target: THREE.LineSegments | THREE.Line, geometry: THREE.BufferGeometry): void {
-  target.geometry.dispose();
-  target.geometry = geometry;
-}
-
-function replaceMeshGeometry(target: THREE.Mesh, geometry: THREE.BufferGeometry): void {
-  target.geometry.dispose();
-  target.geometry = geometry;
+function indexGeometry(capacity: number) {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setIndex(new THREE.BufferAttribute(new Uint16Array(capacity), 1).setUsage(THREE.DynamicDrawUsage));
+  geometry.setDrawRange(0, 0);
+  return geometry;
 }
 
 function buildStateAxisGeometry(): THREE.BufferGeometry {
@@ -214,12 +199,8 @@ function drawRoundedRect(context: CanvasRenderingContext2D, x: number, y: number
   context.closePath();
 }
 
-function createAxisLabelSprite(text: string, position: THREE.Vector3): AxisLabelSprite {
-  const canvas = document.createElement('canvas');
-  canvas.width = 192;
-  canvas.height = 72;
+function drawAxisLabel(canvas: HTMLCanvasElement, text: string) {
   const context = canvas.getContext('2d');
-
   if (context) {
     context.clearRect(0, 0, canvas.width, canvas.height);
     drawRoundedRect(context, 14, 16, canvas.width - 28, canvas.height - 32, 16);
@@ -229,12 +210,19 @@ function createAxisLabelSprite(text: string, position: THREE.Vector3): AxisLabel
     context.lineWidth = 1;
     context.stroke();
     context.fillStyle = '#29465a';
-    context.font = '800 28px "Instrument Sans", Arial, sans-serif';
+    context.font = '700 34px "Instrument Sans", sans-serif';
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     context.fillText(text, canvas.width / 2, canvas.height / 2 + 1);
   }
+}
 
+function createAxisLabelSprite(text: string, position: THREE.Vector3): AxisLabelSprite {
+  const canvas = document.createElement('canvas');
+  canvas.width = 192;
+  canvas.height = 72;
+  const context = canvas.getContext('2d');
+  drawAxisLabel(canvas, text);
   const texture = new THREE.CanvasTexture(canvas);
   texture.minFilter = THREE.LinearFilter;
   texture.magFilter = THREE.LinearFilter;
@@ -248,12 +236,12 @@ function createAxisLabelSprite(text: string, position: THREE.Vector3): AxisLabel
   return { sprite, material, texture, canvas, context };
 }
 
-function createStateAxisLabels(): AxisLabelSprite[] {
+function createStateAxisLabels(labels: string[]): AxisLabelSprite[] {
   const offset = STATE_AXIS_LENGTH + 0.18;
   return [
-    createAxisLabelSprite('Ch 1', new THREE.Vector3(offset, 0, 0)),
-    createAxisLabelSprite('Ch 2', new THREE.Vector3(0, offset, 0)),
-    createAxisLabelSprite('Ch 3', new THREE.Vector3(0, 0, offset))
+    createAxisLabelSprite(labels[0], new THREE.Vector3(offset, 0, 0)),
+    createAxisLabelSprite(labels[1], new THREE.Vector3(0, offset, 0)),
+    createAxisLabelSprite(labels[2], new THREE.Vector3(0, 0, offset))
   ];
 }
 
@@ -272,27 +260,25 @@ function createPcAxisVisual(text: string, colorHex: number): PcAxisVisual {
   return { line, lineGeometry, lineMaterial, head, headGeometry, headMaterial, label };
 }
 
-function createPcAxes(): PcAxisVisual[] {
-  return ['PC1', 'PC2', 'PC3'].map((label, index) => createPcAxisVisual(label, PC_AXIS_COLORS[index]));
+function createPcAxes(labels: string[]): PcAxisVisual[] {
+  return labels.map((label, index) => createPcAxisVisual(label, PC_AXIS_COLORS[index]));
 }
 
-function updatePcAxes(objects: SceneObjects, blend: number, opacity: number): void {
+function updatePcAxes(objects: SceneObjects, opacity: number): void {
   const visibleOpacity = clamp(opacity, 0, 1);
-  const projectionBlend = clamp(blend, 0, 1);
   objects.pcAxisGroup.visible = visibleOpacity > 0.01;
+  if (!objects.pcAxisGroup.visible) return;
 
   objects.pcAxes.forEach((axis, index) => {
-    const direction = PC_VECTOR_DIRECTIONS[index].clone().lerp(PC_AXIS_DIRECTIONS[index], projectionBlend).normalize();
-    const positiveLength = THREE.MathUtils.lerp(PC_VECTOR_LENGTH, PC_AXIS_LENGTH, projectionBlend);
-    const negativeLength = PC_AXIS_LENGTH * projectionBlend;
-    const start = direction.clone().multiplyScalar(-negativeLength);
-    const end = direction.clone().multiplyScalar(positiveLength);
+    const direction = PC_AXIS_DIRECTIONS[index];
+    const start = direction.clone().multiplyScalar(-PC_AXIS_LENGTH);
+    const end = direction.clone().multiplyScalar(PC_AXIS_LENGTH);
     const positionAttr = axis.line.geometry.getAttribute('position') as THREE.BufferAttribute;
     positionAttr.setXYZ(0, start.x, start.y, start.z);
     positionAttr.setXYZ(1, end.x, end.y, end.z);
     positionAttr.needsUpdate = true;
 
-    axis.lineMaterial.opacity = visibleOpacity * THREE.MathUtils.lerp(0.58, 0.72, projectionBlend);
+    axis.lineMaterial.opacity = visibleOpacity * 0.72;
     axis.headMaterial.opacity = visibleOpacity * 0.88;
     axis.head.visible = visibleOpacity > 0.01;
     axis.head.position.copy(end).addScaledVector(direction, -PC_HEAD_HEIGHT * 0.5);
@@ -309,63 +295,30 @@ function updateStateAxes(objects: SceneObjects, opacity: number): void {
   objects.axisLabels.forEach(({ material }) => {
     material.opacity = visibleOpacity * 0.92;
   });
-  objects.coordinateLabel.material.opacity = visibleOpacity * 0.96;
-}
-
-function createCoordinateLabelSprite(text: string): AxisLabelSprite {
-  const canvas = document.createElement('canvas');
-  canvas.width = 720;
-  canvas.height = 104;
-  const context = canvas.getContext('2d');
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.minFilter = THREE.LinearFilter;
-  texture.magFilter = THREE.LinearFilter;
-  const material = new THREE.SpriteMaterial({ map: texture, transparent: true, opacity: 0, depthTest: false, depthWrite: false });
-  const sprite = new THREE.Sprite(material);
-  sprite.scale.set(1.04, 0.15, 1);
-  const label = { sprite, material, texture, canvas, context };
-  updateCoordinateLabelSprite(label, text);
-  return label;
-}
-
-function updateCoordinateLabelSprite(label: AxisLabelSprite, text: string): void {
-  const { canvas, context, texture } = label;
-  if (!context) return;
-
-  context.clearRect(0, 0, canvas.width, canvas.height);
-  drawRoundedRect(context, 18, 18, canvas.width - 36, canvas.height - 36, 20);
-  context.fillStyle = 'rgba(248, 249, 248, 0.8)';
-  context.fill();
-  context.strokeStyle = 'rgba(95, 127, 146, 0.2)';
-  context.lineWidth = 1;
-  context.stroke();
-  context.fillStyle = '#29465a';
-  context.font = '800 31px "Instrument Sans", Arial, sans-serif';
-  context.textAlign = 'center';
-  context.textBaseline = 'middle';
-  context.fillText(text, canvas.width / 2, canvas.height / 2 + 1);
-  texture.needsUpdate = true;
 }
 
 export default function TopologyMorphScene({
   layouts,
   activeStep,
   currentFrame,
+  onSelect,
+  paused,
   color,
-  stateCoordinateText = '',
   className,
   transitionDurationMs = 520
 }: TopologyMorphSceneProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const controlsRef = useRef<OrbitControls | null>(null);
+  const glassRef = useRef<THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null>(null);
+  const [showGlass, setShowGlass] = useState(true);
+  const [rotating, setRotating] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [zoom, setZoom] = useState(1);
+  const view = useEffectEvent(() => ({ rotating, paused, zoom, onSelect }));
   const sceneRef = useRef<SceneObjects | null>(null);
   const layoutsRef = useRef(layouts);
   const activeStepRef = useRef<TopologyStepKey>(activeStep);
   const currentFrameRef = useRef(currentFrame);
   const colorRef = useRef(color);
-  const stateCoordinateTextRef = useRef(stateCoordinateText);
-  const lastStateCoordinateTextRef = useRef('');
-  const smoothedHighlightPositionRef = useRef(new THREE.Vector3());
-  const highlightedFrameRef = useRef<number | null>(null);
   const currentPositionsRef = useRef<Float32Array>(positionsFromLayout(layouts[activeStep]));
   const startPositionsRef = useRef<Float32Array>(currentPositionsRef.current.slice());
   const targetPositionsRef = useRef<Float32Array>(currentPositionsRef.current.slice());
@@ -399,17 +352,12 @@ export default function TopologyMorphScene({
       fromKey: activeStepRef.current,
       targetKey: nextStep
     };
-    highlightedFrameRef.current = null;
     activeStepRef.current = nextStep;
   };
 
   useEffect(() => {
     currentFrameRef.current = currentFrame;
   }, [currentFrame]);
-
-  useEffect(() => {
-    stateCoordinateTextRef.current = stateCoordinateText;
-  }, [stateCoordinateText]);
 
   useEffect(() => {
     colorRef.current = color;
@@ -419,12 +367,24 @@ export default function TopologyMorphScene({
       const baseColor = new THREE.Color(color);
       objects.edgeMaterial.color.copy(baseColor.clone().lerp(new THREE.Color(0x8fa4af), 0.42));
       objects.triangleMaterial.color.copy(baseColor);
-      objects.highlightMaterial.color.copy(baseColor);
       objects.axisMaterial.color.copy(baseColor.clone().lerp(new THREE.Color(0x2f3e46), 0.5));
     }
   }, [color]);
 
   useEffect(() => {
+    const previous = layoutsRef.current;
+    const objects = sceneRef.current;
+    if (objects) {
+      for (const step of ['state', 'projection'] as const) {
+        const labels = step === 'state' ? objects.axisLabels : objects.pcAxes.map(axis => axis.label);
+        layouts[step].axes?.forEach((text, index) => {
+          if (text !== previous[step].axes?.[index]) {
+            drawAxisLabel(labels[index].canvas, text);
+            labels[index].texture.needsUpdate = true;
+          }
+        });
+      }
+    }
     layoutsRef.current = layouts;
     const activeLayout = layouts[activeStep];
     const signature = layoutSignature(activeLayout);
@@ -440,11 +400,20 @@ export default function TopologyMorphScene({
 
     const initialLayout = layoutsRef.current[activeStepRef.current];
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 100);
+    const camera = new THREE.OrthographicCamera(-2, 2, 2, -2, 0.1, 100);
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setClearColor(0xf8f9f8, 0);
     container.appendChild(renderer.domElement);
+    const surface = renderer.domElement;
+    camera.position.set(2.4, 1.2, 6);
+    const controls = new OrbitControls(camera, surface);
+    controlsRef.current = controls;
+    controls.enablePan = false;
+    controls.enableZoom = false;
+    controls.enableDamping = true;
+    controls.autoRotateSpeed = .5;
+    controls.saveState();
 
     const group = new THREE.Group();
     scene.add(group);
@@ -460,15 +429,13 @@ export default function TopologyMorphScene({
       depthWrite: false
     });
     const axisLine = new THREE.LineSegments(axisGeometry, axisMaterial);
-    const axisLabels = createStateAxisLabels();
-    const coordinateLabel = createCoordinateLabelSprite(stateCoordinateTextRef.current);
-    coordinateLabel.sprite.visible = false;
+    const axisLabels = createStateAxisLabels(layoutsRef.current.state.axes!);
     axisGroup.add(axisLine);
     axisLabels.forEach(({ sprite }) => axisGroup.add(sprite));
 
     const pcAxisGroup = new THREE.Group();
     pcAxisGroup.visible = false;
-    const pcAxes = createPcAxes();
+    const pcAxes = createPcAxes(layoutsRef.current.projection.axes!);
     pcAxes.forEach(({ line, head, label }) => {
       pcAxisGroup.add(line);
       pcAxisGroup.add(head);
@@ -479,7 +446,8 @@ export default function TopologyMorphScene({
     const pointTexture = createCircularPointTexture();
     const pointMaterial = new THREE.PointsMaterial({
       vertexColors: true,
-      size: 0.03225,
+      size: 9,
+      sizeAttenuation: false,
       map: pointTexture,
       alphaTest: 0.1,
       transparent: true,
@@ -488,15 +456,21 @@ export default function TopologyMorphScene({
     });
     const pointCloud = new THREE.Points(pointsGeometry, pointMaterial);
 
-    const edgeGeometry = new THREE.BufferGeometry();
+    const count = initialLayout.points.length;
+    const edgeGeometry = indexGeometry(count * (count - 1));
     const edgeMaterial = new THREE.LineBasicMaterial({
       color: new THREE.Color(colorRef.current).lerp(new THREE.Color(0x8fa4af), 0.42),
       transparent: true,
       opacity: 0
     });
     const edges = new THREE.LineSegments(edgeGeometry, edgeMaterial);
+    const focusEdges = new THREE.LineSegments(indexGeometry(2 * count), new THREE.LineBasicMaterial({
+      color: 0xdb5327, transparent: true, opacity: .92, depthTest: false, depthWrite: false
+    }));
+    focusEdges.renderOrder = 1;
+    group.add(focusEdges);
 
-    const triangleGeometry = new THREE.BufferGeometry();
+    const triangleGeometry = indexGeometry(3 * TRIANGLE_CAP);
     const triangleMaterial = new THREE.MeshBasicMaterial({
       color: new THREE.Color(colorRef.current),
       transparent: true,
@@ -506,9 +480,10 @@ export default function TopologyMorphScene({
     });
     const triangles = new THREE.Mesh(triangleGeometry, triangleMaterial);
 
-    const highlightGeometry = new THREE.SphereGeometry(0.048, 24, 24);
-    const highlightMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color(colorRef.current), transparent: true, opacity: 0.96 });
+    const highlightGeometry = new THREE.SphereGeometry(0.066, 24, 24);
+    const highlightMaterial = new THREE.MeshBasicMaterial({ color: 0xe45025, transparent: true, depthTest: false, opacity: 0.96 });
     const highlight = new THREE.Mesh(highlightGeometry, highlightMaterial);
+    highlight.renderOrder = 2;
     highlight.visible = false;
 
     group.add(triangles);
@@ -517,7 +492,6 @@ export default function TopologyMorphScene({
     group.add(pcAxisGroup);
     group.add(pointCloud);
     group.add(highlight);
-    group.add(coordinateLabel.sprite);
 
     sceneRef.current = {
       scene,
@@ -531,7 +505,6 @@ export default function TopologyMorphScene({
       axisLabels,
       pcAxisGroup,
       pcAxes,
-      coordinateLabel,
       pointCloud,
       pointsGeometry,
       pointMaterial,
@@ -543,77 +516,90 @@ export default function TopologyMorphScene({
       triangleMaterial,
       highlight,
       highlightMaterial,
-      highlightGeometry,
-      edgeCount: 0,
-      triangleCount: 0
+      highlightGeometry
     };
 
     const resize = () => {
       const width = Math.max(container.clientWidth, 1);
       const height = Math.max(container.clientHeight, 1);
       const aspect = width / height;
-      camera.aspect = aspect;
-      camera.position.set(aspect < 0.88 ? 0.22 : 0.34, 0.12, aspect < 0.88 ? 4.55 : 4.15);
-      camera.lookAt(0, 0, 0);
+      const extent = 1.86 / Math.min(1, aspect);
+      Object.assign(camera, { left: -extent * aspect, right: extent * aspect, top: extent, bottom: -extent });
       camera.updateProjectionMatrix();
+      const pixel = 2 * extent / height;
+      for (const label of [...axisLabels, ...pcAxes.map(axis => axis.label)]) {
+        label.sprite.scale.set(62 * pixel, 23.25 * pixel, 1);
+        label.sprite.position.setLength(Math.min(1.62, Math.max(1.3, 1.86 - 31 * pixel)));
+      }
+      pointMaterial.size = Math.max(6.5, Math.min(11, Math.min(width, height) / 51));
       renderer.setSize(width, height, false);
     };
     resize();
-    window.addEventListener('resize', resize);
+    const observer = new ResizeObserver(resize);
+    observer.observe(container);
+
+    let down: PointerEvent | null = null;
+    surface.onpointerdown = event => {
+      down = event.isPrimary && event.button === 0 ? event : null;
+    };
+    surface.onpointercancel = () => { down = null; };
+    surface.onpointerup = event => {
+      const start = down;
+      down = null;
+      if (!start || start.pointerId !== event.pointerId) return;
+      if (Math.hypot(start.clientX - event.clientX, start.clientY - event.clientY) > 5) {
+        setRotating(false);
+        return;
+      }
+      const rect = surface.getBoundingClientRect();
+      const projected = new THREE.Vector3();
+      let nearest = -1;
+      let limit = event.pointerType === 'touch' ? 22 : 14;
+      const positions = currentPositionsRef.current;
+      for (let offset = 0; offset < positions.length; offset += 3) {
+        projected.fromArray(positions, offset).project(camera);
+        const distance = Math.hypot(rect.left + (1 + projected.x) * rect.width / 2 - event.clientX,
+          rect.top + (1 - projected.y) * rect.height / 2 - event.clientY);
+        if (distance < limit) {
+          nearest = offset / 3;
+          limit = distance;
+        }
+      }
+      if (nearest !== -1) view().onSelect(layoutsRef.current[activeStepRef.current].points[nearest].sourceIndex);
+    };
 
     let frameId = 0;
     const clock = new THREE.Clock();
 
-    const updateComplex = (objects: SceneObjects, opacity: number) => {
-      const vrLayout = layoutsRef.current.vr;
-      const edgesToRender = opacity > 0.002 ? vrLayout.edges ?? [] : [];
-      const trianglesToRender = opacity > 0.002 ? vrLayout.triangles ?? [] : [];
-
-      if (edgesToRender.length !== objects.edgeCount) {
-        const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(edgesToRender.length * 6), 3));
-        replaceLineGeometry(objects.edges, geometry);
-        objects.edgeGeometry = geometry;
-        objects.edgeCount = edgesToRender.length;
+    let displayed: StepLayout | undefined;
+    let focused = -1;
+    const setIndices = (geometry: THREE.BufferGeometry, indices: number[]) => {
+      geometry.setAttribute('position', pointCloud.geometry.getAttribute('position'));
+      const buffer = geometry.getIndex()!;
+      buffer.array.set(indices);
+      buffer.needsUpdate = true;
+      geometry.setDrawRange(0, indices.length);
+    };
+    const updateComplex = (objects: SceneObjects, layout: StepLayout, opacity: number) => {
+      const selected = currentFrameRef.current;
+      const links = layout.edges ?? [];
+      const faces = layout.triangles ?? [];
+      if (displayed !== layout) {
+        setIndices(objects.edgeGeometry, links.flatMap(edge => [edge.a, edge.b]));
+        setIndices(objects.triangleGeometry, faces.flatMap(face => [face.a, face.b, face.c]));
       }
-
-      if (trianglesToRender.length !== objects.triangleCount) {
-        const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(trianglesToRender.length * 9), 3));
-        replaceMeshGeometry(objects.triangles, geometry);
-        objects.triangleGeometry = geometry;
-        objects.triangleCount = trianglesToRender.length;
+      if (displayed !== layout || focused !== selected) {
+        const neighbors = links.filter(edge => edge.a === selected || edge.b === selected);
+        setIndices(focusEdges.geometry, neighbors.flatMap(edge => [edge.a, edge.b]));
+        displayed = layout;
+        focused = selected;
       }
-
-      const edgePositionAttr = objects.edges.geometry.getAttribute('position') as THREE.BufferAttribute | undefined;
-      edgesToRender.forEach(({ a, b }, index) => {
-        const edgeOffset = index * 2;
-        const firstOffset = a * 3;
-        const secondOffset = b * 3;
-        edgePositionAttr?.setXYZ(edgeOffset, currentPositionsRef.current[firstOffset], currentPositionsRef.current[firstOffset + 1], currentPositionsRef.current[firstOffset + 2]);
-        edgePositionAttr?.setXYZ(edgeOffset + 1, currentPositionsRef.current[secondOffset], currentPositionsRef.current[secondOffset + 1], currentPositionsRef.current[secondOffset + 2]);
-      });
-      if (edgePositionAttr) edgePositionAttr.needsUpdate = true;
-
-      const trianglePositionAttr = objects.triangles.geometry.getAttribute('position') as THREE.BufferAttribute | undefined;
-      trianglesToRender.forEach(({ a, b, c }, index) => {
-        [a, b, c].forEach((pointIndex, vertexIndex) => {
-          const targetIndex = index * 3 + vertexIndex;
-          const sourceOffset = pointIndex * 3;
-          trianglePositionAttr?.setXYZ(
-            targetIndex,
-            currentPositionsRef.current[sourceOffset],
-            currentPositionsRef.current[sourceOffset + 1],
-            currentPositionsRef.current[sourceOffset + 2]
-          );
-        });
-      });
-      if (trianglePositionAttr) trianglePositionAttr.needsUpdate = true;
-
-      objects.edges.visible = edgesToRender.length > 0 && opacity > 0.002;
-      objects.triangles.visible = trianglesToRender.length > 0 && opacity > 0.002;
-      objects.edgeMaterial.opacity = opacity * 0.24;
-      objects.triangleMaterial.opacity = opacity * 0.09;
+      objects.edges.visible = links.length > 0 && opacity > 0;
+      focusEdges.visible = objects.edges.visible;
+      objects.triangles.visible = faces.length > 0 && opacity > 0;
+      objects.edgeMaterial.opacity = opacity * Math.min(.42, 170 / Math.max(1, links.length));
+      objects.triangleMaterial.opacity = opacity * .09;
+      focusEdges.material.opacity = opacity * .92;
     };
 
     const updatePointOpacity = (objects: SceneObjects) => {
@@ -629,45 +615,18 @@ export default function TopologyMorphScene({
       objects.highlightMaterial.opacity = 0.96 * visibility;
     };
 
-    const updateHighlight = (objects: SceneObjects, elapsedTime: number, deltaSeconds: number) => {
+    const updateHighlight = (objects: SceneObjects, elapsedTime: number) => {
       const pointCount = currentPositionsRef.current.length / 3;
       if (pointCount <= 0) {
         objects.highlight.visible = false;
-        highlightedFrameRef.current = null;
         return;
       }
 
       const activeIndex = clamp(Math.floor(currentFrameRef.current), 0, pointCount - 1);
       const activeOffset = activeIndex * 3;
-      const previousIndex = highlightedFrameRef.current;
-      const shouldSnap = previousIndex === null || activeIndex < previousIndex || activeIndex - previousIndex > 1;
-      const smoothedPosition = smoothedHighlightPositionRef.current;
-      const targetX = currentPositionsRef.current[activeOffset];
-      const targetY = currentPositionsRef.current[activeOffset + 1];
-      const targetZ = currentPositionsRef.current[activeOffset + 2];
-
-      if (shouldSnap) {
-        smoothedPosition.set(targetX, targetY, targetZ);
-      } else {
-        smoothedPosition.set(
-          THREE.MathUtils.damp(smoothedPosition.x, targetX, HIGHLIGHT_DAMPING, deltaSeconds),
-          THREE.MathUtils.damp(smoothedPosition.y, targetY, HIGHLIGHT_DAMPING, deltaSeconds),
-          THREE.MathUtils.damp(smoothedPosition.z, targetZ, HIGHLIGHT_DAMPING, deltaSeconds)
-        );
-      }
-      highlightedFrameRef.current = activeIndex;
       objects.highlight.visible = true;
-      objects.highlight.position.copy(smoothedPosition);
-      const activeLayout = layoutsRef.current[activeStepRef.current];
-      const activePoint = activeLayout.points[activeIndex];
-      objects.highlightMaterial.color.copy(colorForPoint(colorRef.current, activePoint?.value ?? 0, activeIndex, activeLayout.key));
-      objects.highlight.scale.setScalar(1 + Math.sin(elapsedTime * 4.8) * 0.08);
-      objects.coordinateLabel.sprite.visible = objects.coordinateLabel.material.opacity > 0.01 && Boolean(stateCoordinateTextRef.current);
-      objects.coordinateLabel.sprite.position.set(
-        smoothedPosition.x + 0.58,
-        smoothedPosition.y + 0.2,
-        smoothedPosition.z + 0.08
-      );
+      objects.highlight.position.fromArray(currentPositionsRef.current, activeOffset);
+      objects.highlight.scale.setScalar((1 + Math.sin(elapsedTime * 4.8) * 0.08) / camera.zoom);
     };
 
     let previousFrameTime = performance.now();
@@ -676,14 +635,16 @@ export default function TopologyMorphScene({
       const objects = sceneRef.current;
       if (!objects) return;
 
-      const now = performance.now();
-  const deltaSeconds = clamp((now - previousFrameTime) / 1000, 0, 0.1);
-  previousFrameTime = now;
+        const state = view();
+        if (document.hidden || state.paused) return;
+        const now = performance.now();
+        const deltaSeconds = clamp((now - previousFrameTime) / 1000, 0, 0.1);
+        previousFrameTime = now;
       const transition = transitionRef.current;
-      let vrOpacity = activeStepRef.current === 'vr' ? 1 : 0;
+        let layout = layoutsRef.current[activeStepRef.current];
+        let linkOpacity = layout.edges ? 1 : 0;
       let stateAxisOpacity = activeStepRef.current === 'state' ? 1 : 0;
-      let pcAxisBlend = activeStepRef.current === 'projection' ? 1 : 0;
-      let pcAxisOpacity = activeStepRef.current === 'state' || activeStepRef.current === 'projection' ? 1 : 0;
+        let pcAxisOpacity = activeStepRef.current === 'projection' ? 1 : 0;
 
       if (transition.active) {
         const progress = clamp((now - transition.startTime) / transition.duration, 0, 1);
@@ -696,63 +657,55 @@ export default function TopologyMorphScene({
         }
         positionAttr.needsUpdate = true;
 
-        if (transition.targetKey === 'vr') vrOpacity = eased;
-        else if (transition.fromKey === 'vr') vrOpacity = 1 - eased;
-        else vrOpacity = 0;
+        if (layout.edges) linkOpacity = eased;
+        else if (layoutsRef.current[transition.fromKey].edges) {
+          layout = layoutsRef.current[transition.fromKey];
+          linkOpacity = 1 - eased;
+        }
 
         if (transition.targetKey === 'state') stateAxisOpacity = eased;
         else if (transition.fromKey === 'state') stateAxisOpacity = 1 - eased;
         else stateAxisOpacity = 0;
 
-        if (transition.targetKey === 'projection') {
-          pcAxisBlend = transition.fromKey === 'state' ? eased : 1;
-          pcAxisOpacity = transition.fromKey === 'state' ? 1 : eased;
-        } else if (transition.fromKey === 'projection') {
-          pcAxisBlend = transition.targetKey === 'state' ? 1 - eased : 1;
-          pcAxisOpacity = transition.targetKey === 'state' ? 1 : 1 - eased;
-        } else if (transition.targetKey === 'state') {
-          pcAxisBlend = 0;
-          pcAxisOpacity = eased;
-        } else if (transition.fromKey === 'state') {
-          pcAxisBlend = 0;
-          pcAxisOpacity = 1 - eased;
-        } else {
-          pcAxisBlend = 0;
-          pcAxisOpacity = 0;
-        }
+        if (transition.targetKey === 'projection') pcAxisOpacity = eased;
+        else if (transition.fromKey === 'projection') pcAxisOpacity = 1 - eased;
 
         if (progress >= 1) {
           transitionRef.current = { ...transition, active: false };
           currentPositionsRef.current = targetPositionsRef.current.slice();
           activeStepRef.current = transition.targetKey;
         }
-      } else {
-        const positionAttr = objects.pointCloud.geometry.getAttribute('position') as THREE.BufferAttribute;
-        for (let index = 0; index < currentPositionsRef.current.length; index += 1) {
-          positionAttr.array[index] = currentPositionsRef.current[index];
-        }
-        positionAttr.needsUpdate = true;
       }
 
       const elapsed = clock.getElapsedTime();
-      objects.group.rotation.y = -0.36 + Math.sin(elapsed * 0.12) * 0.12 + elapsed * 0.025;
-      objects.group.rotation.x = -0.1 + Math.sin(elapsed * 0.17) * 0.055;
-      updatePointOpacity(objects);
-      updateComplex(objects, vrOpacity);
-      updateStateAxes(objects, stateAxisOpacity);
-      updatePcAxes(objects, pcAxisBlend, pcAxisOpacity);
-      if (stateCoordinateTextRef.current !== lastStateCoordinateTextRef.current) {
-        updateCoordinateLabelSprite(objects.coordinateLabel, stateCoordinateTextRef.current);
-        lastStateCoordinateTextRef.current = stateCoordinateTextRef.current;
+      const glass = glassRef.current;
+      if (glass) {
+        glass.visible = activeStepRef.current === 'topology' && !transitionRef.current.active;
+        glass.material.uniforms.time.value = state.rotating ? elapsed : 0;
       }
-      updateHighlight(objects, elapsed, deltaSeconds);
+      if (state.zoom !== camera.zoom) {
+        camera.zoom = state.zoom;
+        camera.updateProjectionMatrix();
+      }
+      controls.autoRotate = state.rotating;
+      controls.update(deltaSeconds);
+      updatePointOpacity(objects);
+      updateComplex(objects, layout, linkOpacity);
+      updateStateAxes(objects, stateAxisOpacity);
+      updatePcAxes(objects, pcAxisOpacity);
+      updateHighlight(objects, elapsed);
       renderer.render(scene, camera);
     };
     animate();
 
     return () => {
       window.cancelAnimationFrame(frameId);
-      window.removeEventListener('resize', resize);
+      observer.disconnect();
+      controls.dispose();
+      controlsRef.current = null;
+      surface.onpointerdown = surface.onpointercancel = surface.onpointerup = null;
+      focusEdges.geometry.dispose();
+      focusEdges.material.dispose();
       const objects = sceneRef.current;
       if (objects) {
         objects.pointCloud.geometry.dispose();
@@ -771,8 +724,6 @@ export default function TopologyMorphScene({
           label.material.dispose();
           label.texture.dispose();
         });
-        objects.coordinateLabel.material.dispose();
-        objects.coordinateLabel.texture.dispose();
         objects.edges.geometry.dispose();
         objects.edgeMaterial.dispose();
         objects.triangles.geometry.dispose();
@@ -788,5 +739,33 @@ export default function TopologyMorphScene({
     };
   }, []);
 
-  return <div ref={mountRef} className={className ?? 'topology-morph-scene'} aria-label="Morphing topology analysis scene" />;
+  useEffect(() => {
+    const objects = sceneRef.current;
+    const { points, edges } = layouts.topology;
+    if (!objects || activeStep !== 'topology' || !showGlass || !edges?.length) return;
+    const geometry = responseSurface(points.map(point => new THREE.Vector3(point.x, point.y, point.z)),
+      edges.map(edge => ({ fromId: edge.a, toId: edge.b, length: edge.weight })), .8);
+    const glass = new THREE.Mesh(geometry, glassMaterial(.74));
+    glass.renderOrder = -2;
+    objects.group.add(glass);
+    glassRef.current = glass;
+    return () => {
+      glassRef.current = null;
+      objects.group.remove(glass);
+      geometry.dispose();
+      glass.material.dispose();
+    };
+  }, [activeStep, layouts.topology, showGlass]);
+
+  return <>
+    <div ref={mountRef} className={className ?? 'topology-morph-scene'} role="img" aria-label="Regional response geometry" />
+    <div className="response-controls response-view-tools" role="group" aria-label="Graph view">
+      {activeStep === 'topology' && <button title="Glass surface" aria-label="Glass surface" aria-pressed={showGlass}
+        onClick={() => setShowGlass(!showGlass)}><Droplet /></button>}
+      <button title="Auto-rotate" aria-label="Auto-rotate" aria-pressed={rotating} onClick={() => setRotating(!rotating)}><Orbit /></button>
+      <button title="Zoom out" aria-label="Zoom out" disabled={zoom <= .7} onClick={() => setZoom(Math.max(.7, zoom / 1.2))}><Minus /></button>
+      <button title="Zoom in" aria-label="Zoom in" disabled={zoom >= 2.5} onClick={() => setZoom(Math.min(2.5, zoom * 1.2))}><Plus /></button>
+      <button title="Reset view" aria-label="Reset view" onClick={() => { controlsRef.current?.reset(); setZoom(1); setRotating(false); }}><RotateCcw /></button>
+    </div>
+  </>;
 }

@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import BrainScene from '../components/BrainScene';
 import DatasetSignalTimeline from '../components/DatasetSignalTimeline';
 import { getPublicAssetUrl, getPublicAssetUrlMap } from '../dataClient';
-import { REGION_COLORS } from '../fallbackData';
+import { fallbackSiteData, REGION_COLORS } from '../fallbackData';
 import type { RenderQuality, SiteData, StimulusCondition, UnitSignalTrace } from '../types';
 
 interface DatasetPageProps {
@@ -43,22 +44,22 @@ function conditionSortValue(stimulus: StimulusCondition): number {
 }
 
 function formatConditionLabel(stimulus: StimulusCondition): string {
+  if (stimulus.templateFrame === -1) return 'Blank frame';
   if (typeof stimulus.templateFrame === 'number') return `Frame ${stimulus.templateFrame}`;
   if (stimulus.conditionId) return `Condition ${stimulus.conditionId}`;
   return stimulus.id;
 }
 
 function formatConditionMeta(stimulus: StimulusCondition): string {
-  const visibleKeys = ['orientation', 'temporal_frequency', 'spatial_frequency', 'contrast', 'color', 'duration'];
-  const values = visibleKeys
-    .map((key) => {
-      const value = stimulus.parameters[key];
-      if (value === null || value === undefined || value === '') return null;
-      return `${key.replaceAll('_', ' ')} ${value}`;
-    })
-    .filter(Boolean)
-    .slice(0, 2);
-  return values.length ? values.join(' | ') : stimulus.modality.replaceAll('_', ' ');
+  const { duration, orientation, temporal_frequency: frequency, color } = stimulus.parameters;
+  const values: string[] = [];
+  if (stimulus.templateFrame === null || stimulus.templateFrame === undefined) {
+    if (stimulus.name === 'flashes' && color !== null) values.push(`Color ${color}`);
+    else if (orientation != null) values.push(`${orientation} deg`);
+    if (frequency != null) values.push(`${frequency} Hz`);
+  } else if (stimulus.templateFrame !== -1) values.push('Template frame');
+  if (duration && Number.isFinite(Number(duration))) values.push(`${(Number(duration) * 1000).toFixed(1)} ms`);
+  return values.length ? values.join(' / ') : stimulus.modality.replaceAll('_', ' ');
 }
 
 function regionSwatchStyle(region: string): CSSProperties {
@@ -104,14 +105,6 @@ function SelectedStimulusPreview({ stimulus }: { stimulus?: StimulusCondition })
 
 function formatStimulusName(name: string): string {
   return name.replaceAll('_', ' ');
-}
-
-function conditionCountLabel(count: number): string {
-  return count === 1 ? '1 condition' : `${count.toLocaleString()} conditions`;
-}
-
-function formatCount(value: number | null | undefined): string | null {
-  return typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString() : null;
 }
 
 function getInitialRenderQuality(): RenderQuality {
@@ -207,66 +200,16 @@ function DatasetSignalController({
 }
 
 export default function DatasetPage({ data }: DatasetPageProps) {
-  const stageRef = useRef<HTMLDivElement | null>(null);
-  const [selectedStimulusFamily, setSelectedStimulusFamily] = useState(data.stimuli[0]?.name ?? 'demo');
-  const [selectedStimulusId, setSelectedStimulusId] = useState(data.stimuli[0]?.id ?? '');
+  const [selectedStimulusFamily, setSelectedStimulusFamily] = useState('natural_movie_one');
+  const [selectedStimulusId, setSelectedStimulusId] = useState('');
   const [selectedRegion, setSelectedRegion] = useState('ALL');
   const [renderedUnitCount, setRenderedUnitCount] = useState(0);
   const [renderQuality, setRenderQuality] = useState<RenderQuality>(() => getInitialRenderQuality());
   const [highlightedSignalUnitIds, setHighlightedSignalUnitIds] = useState<string[]>([]);
-  const [sceneViewportOffset, setSceneViewportOffset] = useState({ x: 0, y: 0 });
-
-  useLayoutEffect(() => {
-    const stage = stageRef.current;
-    if (!stage) return;
-
-    const updateSceneViewportOffset = () => {
-      if (window.innerWidth <= 860) {
-        setSceneViewportOffset((current) => current.x === 0 && current.y === 0 ? current : { x: 0, y: 0 });
-        return;
-      }
-
-      const leftStack = stage.querySelector<HTMLElement>('.dataset-left-stack');
-      const regionPanel = stage.querySelector<HTMLElement>('.dataset-region-select-panel');
-      const signalPanel = stage.querySelector<HTMLElement>('.dataset-signal-panel');
-      const topbar = document.querySelector<HTMLElement>('.topbar');
-      if (!leftStack || !regionPanel || !signalPanel) return;
-
-      const stageBounds = stage.getBoundingClientRect();
-      const leftBounds = leftStack.getBoundingClientRect();
-      const regionBounds = regionPanel.getBoundingClientRect();
-      const signalBounds = signalPanel.getBoundingClientRect();
-      const topbarBounds = topbar?.getBoundingClientRect();
-      const freeLeft = Math.max(leftBounds.right, regionBounds.right) + 24;
-      const freeRight = stageBounds.right - 24;
-      const freeTop = Math.max(stageBounds.top, topbarBounds?.bottom ?? stageBounds.top) + 16;
-      const freeBottom = signalBounds.top - 24;
-      if (freeRight <= freeLeft || freeBottom <= freeTop || stageBounds.width <= 0 || stageBounds.height <= 0) return;
-
-      const x = ((freeLeft + freeRight) / 2 - (stageBounds.left + stageBounds.width / 2)) / stageBounds.width;
-      const y = ((freeTop + freeBottom) / 2 - (stageBounds.top + stageBounds.height / 2)) / stageBounds.height;
-      setSceneViewportOffset((current) =>
-        Math.abs(current.x - x) < 0.0001 && Math.abs(current.y - y) < 0.0001 ? current : { x, y }
-      );
-    };
-
-    const observedElements = [
-      stage,
-      stage.querySelector<HTMLElement>('.dataset-left-stack'),
-      stage.querySelector<HTMLElement>('.dataset-region-select-panel'),
-      stage.querySelector<HTMLElement>('.dataset-signal-panel'),
-      document.querySelector<HTMLElement>('.topbar')
-    ].filter((element): element is HTMLElement => element !== null);
-    const resizeObserver = new ResizeObserver(updateSceneViewportOffset);
-    observedElements.forEach((element) => resizeObserver.observe(element));
-    window.addEventListener('resize', updateSceneViewportOffset);
-    updateSceneViewportOffset();
-
-    return () => {
-      resizeObserver.disconnect();
-      window.removeEventListener('resize', updateSceneViewportOffset);
-    };
-  }, []);
+  const sceneUnits = useMemo(() => {
+    const recorded = new Set(data.unitSignalTraces.flatMap(trace => trace.units.map(unit => unit.unitId)));
+    return [...data.units.filter(unit => recorded.has(unit.id)), ...data.units.filter(unit => !recorded.has(unit.id))];
+  }, [data.units, data.unitSignalTraces]);
 
   const updateHighlightedSignalUnitIds = useCallback((unitIds: string[]) => {
     setHighlightedSignalUnitIds((currentIds) => {
@@ -327,37 +270,79 @@ export default function DatasetPage({ data }: DatasetPageProps) {
     () => filteredUnits.reduce((sum, unit) => sum + unit.firingRate, 0) / Math.max(filteredUnits.length, 1),
     [filteredUnits]
   );
-  const renderLimitActive = renderedUnitCount < filteredUnits.length;
   const brainRenderLimit = renderQuality === 'high' ? 2400 : renderQuality === 'balanced' ? 900 : 450;
-  const unitCounts = data.manifest?.dataset?.units;
-  const sourceUnitCount = formatCount(unitCounts?.sourceRowCount);
-  const positionedUnitCount = formatCount(unitCounts?.positionedCount);
-  const exportedUnitCount = formatCount(unitCounts?.exportedCount);
-  const unitCountLine = [
-    sourceUnitCount ? `${sourceUnitCount} source` : null,
-    positionedUnitCount ? `${positionedUnitCount} positioned` : null,
-    exportedUnitCount ? `${exportedUnitCount} exported` : null
-  ]
-    .filter(Boolean)
-    .join(' / ');
+  const demo = data.units === fallbackSiteData.units || data.manifest?.dataset?.isDemo;
+  const probeCount = useMemo(() => new Set(filteredUnits.map(unit => unit.probeId).filter(Boolean)).size, [filteredUnits]);
   const brainModelUrl = getPublicAssetUrl(data.manifest?.dataset?.brainModel?.publicPath ?? data.manifest?.assets.brainModel ?? '/models/allen_ccf/grey_8.obj');
   const regionModelUrls = useMemo(() => getPublicAssetUrlMap(ALLEN_REGION_MODEL_URLS), []);
 
-  return (
-    <section className="dataset-page">
-      <div ref={stageRef} className="dataset-stage">
-        <div className="section-heading compact tab-stage-heading dataset-stage-heading">
-          <p className="eyebrow">Allen visual coding Neuropixels dataset</p>
-          <h1>Dataset</h1>
-          <p>
-            Visual conditions become patterns of spikes, and those spikes become changing states of neural populations.
-            This view makes that transformation visible across stimuli, probes, and brain regions.
-          </p>
-        </div>
+  function chooseCondition(index: number) {
+    const item = selectedFamily?.conditions[index];
+    if (item) setSelectedStimulusId(item.id);
+  }
 
-        <div className="dataset-scene-layer">
+  if (data === fallbackSiteData) return <div className="studio-status" role="status">Loading recordings</div>;
+
+  return (
+    <section className="study-surface study-dataset" aria-label="Visual Coding dataset">
+      <aside className="recording-rail" aria-label="Recording filters">
+        <header>
+          <p className="study-kicker">{demo ? 'Illustrative sample' : 'Allen Visual Coding / Neuropixels'}</p>
+          <h1>Dataset</h1>
+          <small>{stimulusFamilies.length} stimulus families &middot; {data.stimuli.length} conditions</small>
+        </header>
+        <div className="recording-stimulus">
+          <label className="recording-field">
+            Stimulus
+            <select className="stimulus-family-select" value={selectedFamily?.name ?? selectedStimulusFamily}
+              onChange={event => {
+                const next = stimulusFamilies.find(family => family.name === event.target.value);
+                setSelectedStimulusFamily(event.target.value);
+                setSelectedStimulusId(next?.conditions[0]?.id ?? '');
+              }} aria-label="Stimulus selector">
+              {stimulusFamilies.map(family => <option key={family.name} value={family.name}>
+                {formatStimulusName(family.name)} ({family.conditionCount})
+              </option>)}
+            </select>
+          </label>
+          <SelectedStimulusPreview stimulus={selectedStimulus} />
+          <div className="condition-stepper">
+            <button className="study-icon" aria-label="Previous condition" title="Previous condition" disabled={selectedConditionIndex === 0}
+              onClick={() => chooseCondition(selectedConditionIndex - 1)}><ChevronLeft /></button>
+            <strong>{selectedStimulus ? formatConditionLabel(selectedStimulus) : 'No frame'}</strong>
+            <small>{selectedConditionIndex + 1} / {selectedFamily?.conditionCount ?? 0}</small>
+            <button className="study-icon" aria-label="Next condition" title="Next condition" disabled={selectedConditionIndex >= conditionSliderMax}
+              onClick={() => chooseCondition(selectedConditionIndex + 1)}><ChevronRight /></button>
+          </div>
+          <input className="condition-frame-slider" type="range" min={0} max={conditionSliderMax} step={1} value={selectedConditionIndex}
+            onChange={event => chooseCondition(event.target.valueAsNumber)} aria-label="Stimulus condition or frame" />
+          {selectedStimulus && <small className="condition-facts">{formatConditionMeta(selectedStimulus)}</small>}
+        </div>
+      </aside>
+      <section className="recording-atlas" aria-label="Anatomy and probe locations">
+        <div className="recording-atlas-header">
+          <h2>Recording sites</h2>
+          <label className="recording-field">
+            Region
+            <span className="recording-region">
+              <span className="region-swatch" style={regionSwatchStyle(selectedRegion)} aria-hidden="true" />
+              <select value={selectedRegion} onChange={event => setSelectedRegion(event.target.value)} aria-label="Region filter">
+                {regions.map(region => <option key={region} value={region}>{region === 'nan' ? 'Unassigned' : region === 'ALL' ? 'All areas' : region}</option>)}
+              </select>
+            </span>
+          </label>
+          <label className="recording-field">
+            Quality
+            <select value={renderQuality} onChange={event => setRenderQuality(event.target.value as RenderQuality)} aria-label="3D render quality">
+              <option value="balanced">Balanced</option>
+              <option value="high">High</option>
+              <option value="fallback">Light</option>
+            </select>
+          </label>
+        </div>
+        <div className="recording-scene">
           <BrainScene
-            units={data.units}
+            units={sceneUnits}
             probeTracks={data.probeTracks}
             selectedRegion={selectedRegion}
             stimulusKey={selectedStimulus?.id}
@@ -366,101 +351,26 @@ export default function DatasetPage({ data }: DatasetPageProps) {
             highlightedUnitIds={highlightedSignalUnitIds}
             brainModelUrl={brainModelUrl}
             regionModelUrls={regionModelUrls}
-            sceneScale={1.95}
-            sceneOffsetY={0.08}
-            sceneViewportOffsetX={sceneViewportOffset.x}
-            sceneViewportOffsetY={sceneViewportOffset.y}
-            focusOnProbeCluster
+            sceneScale={1.06}
+            sceneOffsetY={0.28}
+            hideFallbackShellOnModelLoad
+            inspectAnatomy
             emphasizeRelevantProbes
             autoRotate
-            unitPointScale={2.25}
-            anatomyOpacityScale={0.52}
+            unitPointScale={1.65}
+            anatomyOpacityScale={0.85}
             enableUnitHover
             autoReduceQuality={false}
             onRenderedUnitCountChange={setRenderedUnitCount}
           />
         </div>
-
-        <div className="dataset-left-stack">
-          <aside className="tool-panel stimulus-panel dataset-stimulus-stack">
-            <SelectedStimulusPreview stimulus={selectedStimulus} />
-
-            <div className="dataset-frame-control">
-              <div className="panel-title">
-                <span>Condition / frame</span>
-              </div>
-              {selectedFamily ? (
-                <div className="condition-picker-block">
-                  <div className="condition-slider-header">
-                    <strong>{selectedStimulus ? formatConditionLabel(selectedStimulus) : 'No frame'}</strong>
-                    <span>
-                      {selectedConditionIndex + 1} / {selectedFamily.conditionCount.toLocaleString()}
-                    </span>
-                  </div>
-                  <input
-                    className="condition-frame-slider"
-                    type="range"
-                    min="0"
-                    max={conditionSliderMax}
-                    step="1"
-                    value={selectedConditionIndex}
-                    onChange={(event) => {
-                      const nextStimulus = selectedFamily.conditions[Number(event.currentTarget.value)];
-                      if (nextStimulus) setSelectedStimulusId(nextStimulus.id);
-                    }}
-                    aria-label="Stimulus condition or frame"
-                  />
-                </div>
-              ) : null}
-            </div>
-
-            <label className="dataset-stimulus-select-field">
-              <span className="panel-title">
-                <span>Stimulus selector</span>
-              </span>
-              <select
-                className="stimulus-family-select"
-                value={selectedFamily?.name ?? selectedStimulusFamily}
-                onChange={(event) => {
-                  const nextFamily = stimulusFamilies.find((family) => family.name === event.target.value);
-                  setSelectedStimulusFamily(event.target.value);
-                  setSelectedStimulusId(nextFamily?.conditions[0]?.id ?? '');
-                }}
-                aria-label="Stimulus selector"
-              >
-                {stimulusFamilies.map((family) => (
-                  <option key={family.name} value={family.name}>
-                    {formatStimulusName(family.name)} | {conditionCountLabel(family.conditionCount)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </aside>
-        </div>
-
-        <aside className="tool-panel dataset-region-select-panel">
-          <label className="dataset-region-field">
-            <span className="panel-title small">
-              <span>Region filter</span>
-            </span>
-            <span className="dataset-region-select-row">
-              <span className="region-swatch" style={regionSwatchStyle(selectedRegion)} aria-hidden="true" />
-              <select value={selectedRegion} onChange={(event) => setSelectedRegion(event.target.value)} aria-label="Region filter">
-                {regions.map((region) => (
-                  <option key={region} value={region}>{region}</option>
-                ))}
-              </select>
-            </span>
-          </label>
-          <label className="dataset-quality-field">
-            <span>Quality</span>
-            <select value={renderQuality} onChange={(event) => setRenderQuality(event.target.value as RenderQuality)} aria-label="3D render quality">
-              <option value="balanced">Balanced</option>
-              <option value="high">High</option>
-              <option value="fallback">Fallback</option>
-            </select>
-          </label>
-        </aside>
+        <dl className="recording-stats">
+          <div><dt>Selected units</dt><dd>{filteredUnits.length.toLocaleString('en-US')}</dd></div>
+          <div><dt>Rendered</dt><dd>{renderedUnitCount.toLocaleString('en-US')}</dd></div>
+          <div><dt>Probes</dt><dd>{probeCount}</dd></div>
+          <div><dt>Mean firing rate</dt><dd>{meanRate.toFixed(2)} Hz</dd></div>
+        </dl>
+      </section>
 
         <DatasetSignalController
           units={data.units}
@@ -471,15 +381,10 @@ export default function DatasetPage({ data }: DatasetPageProps) {
           onHighlightedUnitIdsChange={updateHighlightedSignalUnitIds}
         />
 
-        <div className="scene-overlay bottom-right dataset-stats-overlay">
-          <span>
-            {renderedUnitCount.toLocaleString()} rendered / {filteredUnits.length.toLocaleString()} units
-          </span>
-          {renderLimitActive ? <span className="render-cap">render-limited view</span> : null}
-          {unitCountLine ? <span className="unit-source-counts">{unitCountLine}</span> : null}
-          <span>mean firing {meanRate.toFixed(2)} Hz</span>
-        </div>
-      </div>
+      <footer className="recording-source">
+        <span>{demo ? 'Demo' : 'Allen CCF 2017'} &middot; {data.probeTracks.length} probe tracks</span>
+        <span>{data.manifest?.dataset?.units?.sourceRowCount?.toLocaleString('en-US')} source / {data.units.length.toLocaleString('en-US')} positioned units</span>
+      </footer>
     </section>
   );
 }

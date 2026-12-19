@@ -1,5 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Minus, Orbit, Plus, RotateCcw } from 'lucide-react';
 import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import type { BrainUnit, ProbeTrack, RenderQuality } from '../types';
 import { REGION_COLORS } from '../fallbackData';
@@ -45,6 +47,7 @@ interface BrainSceneProps {
   unitPointScale?: number;
   anatomyOpacityScale?: number;
   enableUnitHover?: boolean;
+  inspectAnatomy?: boolean;
   onRenderedUnitCountChange?: (count: number) => void;
 }
 
@@ -215,6 +218,7 @@ function BrainScene({
   unitPointScale = 1,
   anatomyOpacityScale = 1,
   enableUnitHover = false,
+  inspectAnatomy = false,
   onRenderedUnitCountChange
 }: BrainSceneProps) {
   const requestedQuality = compact ? 'balanced' : renderQuality;
@@ -222,6 +226,9 @@ function BrainScene({
   const [webglFailed, setWebglFailed] = useState(false);
   const mountRef = useRef<HTMLDivElement | null>(null);
   const tooltipRef = useRef<HTMLDivElement | null>(null);
+  const orbit = useRef<OrbitControls | null>(null);
+  const [rotating, setRotating] = useState(() => autoRotate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [zoom, setZoom] = useState(1);
 
   useEffect(() => {
     setEffectiveQuality(requestedQuality);
@@ -253,15 +260,15 @@ function BrainScene({
         : new THREE.Vector3(),
     [focusOnProbeCluster, focusOnUnitCluster, focusProbeTracks, regionUnits, sceneProbeTracks]
   );
-  const propsRef = useRef({ units: visibleUnits, selectedRegion, stimulusKey, highlightedUnitIds: highlightedUnitIdSet, regionActivity: effectiveRegionActivity });
+  const propsRef = useRef({ units: visibleUnits, selectedRegion, stimulusKey, highlightedUnitIds: highlightedUnitIdSet, regionActivity: effectiveRegionActivity, rotating, zoom });
 
   useEffect(() => {
     onRenderedUnitCountChange?.(visibleUnits.length);
   }, [onRenderedUnitCountChange, visibleUnits.length]);
 
   useEffect(() => {
-    propsRef.current = { units: visibleUnits, selectedRegion, stimulusKey, highlightedUnitIds: highlightedUnitIdSet, regionActivity: effectiveRegionActivity };
-  }, [effectiveRegionActivity, highlightedUnitIdSet, selectedRegion, stimulusKey, visibleUnits]);
+    propsRef.current = { units: visibleUnits, selectedRegion, stimulusKey, highlightedUnitIds: highlightedUnitIdSet, regionActivity: effectiveRegionActivity, rotating, zoom };
+  }, [effectiveRegionActivity, highlightedUnitIdSet, selectedRegion, stimulusKey, visibleUnits, rotating, zoom]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -298,6 +305,16 @@ function BrainScene({
     const rotatingGroup = new THREE.Group();
     const scaledSceneScale = (effectiveQuality === 'high' ? 1.08 : 1) * sceneScale;
     rotatingGroup.scale.setScalar(scaledSceneScale);
+    const controls = inspectAnatomy ? new OrbitControls(camera, renderer.domElement) : null;
+    if (controls) {
+      orbit.current = controls;
+      controls.target.set(sceneOffsetX, sceneOffsetY, 0);
+      controls.enablePan = false;
+      controls.enableZoom = false;
+      controls.enableDamping = true;
+      controls.autoRotateSpeed = .55;
+      controls.addEventListener('start', () => setRotating(false));
+    }
     let viewportOffsetWorldX = 0;
     let viewportOffsetWorldY = 0;
     const applySceneFocus = () => {
@@ -337,6 +354,7 @@ function BrainScene({
     disposableGeometries.push(brainShellGeometry);
     disposableMaterials.push(brainShellMaterial);
     const brainShell = new THREE.Mesh(brainShellGeometry, brainShellMaterial);
+    brainShell.visible = !inspectAnatomy;
     brainShell.scale.set(1.1, 0.82, 0.9);
     brainShell.renderOrder = 1;
     rotatingGroup.add(brainShell);
@@ -349,7 +367,7 @@ function BrainScene({
       if (points.length < 2) return;
       const curve = new THREE.CatmullRomCurve3(points);
       const activeProbe = relevant && emphasizeRelevantProbes;
-      const trackColor = activeProbe ? 0x123f55 : relevant ? 0x315f73 : fallback ? 0x74858d : 0x9caaaf;
+      const trackColor = activeProbe ? (inspectAnatomy ? 0x006e66 : 0x123f55) : relevant ? 0x315f73 : fallback ? 0x74858d : 0x9caaaf;
       const opacity = activeProbe ? 0.96 : relevant ? 0.74 : fallback ? 0.34 : 0.18;
       const radius = activeProbe ? 0.018 : relevant ? 0.011 : 0.006;
       const tubeGeometry = new THREE.TubeGeometry(curve, Math.max(8, points.length * 4), radius, activeProbe ? 10 : 8, false);
@@ -397,6 +415,7 @@ function BrainScene({
       positions[index * 3 + 1] = unit.y;
       positions[index * 3 + 2] = unit.z;
       const unitColor = new THREE.Color(REGION_COLORS[unit.region] ?? REGION_COLORS.Other);
+      if (inspectAnatomy) unitColor.multiplyScalar(.55 + .45 * clamp01(unit.firingRate / 18));
       colors[index * 3] = unitColor.r;
       colors[index * 3 + 1] = unitColor.g;
       colors[index * 3 + 2] = unitColor.b;
@@ -420,6 +439,23 @@ function BrainScene({
     pointMesh.renderOrder = 8;
     rotatingGroup.add(pointMesh);
 
+    const markers = inspectAnatomy ? new THREE.BufferGeometry() : null;
+    let marked: Set<string> | undefined;
+    if (markers) {
+      markers.setAttribute('position', geometry.getAttribute('position'));
+      markers.setIndex(new THREE.BufferAttribute(new Uint16Array(maxUnits), 1));
+      markers.setDrawRange(0, 0);
+      const markerMaterial = new THREE.PointsMaterial({
+        size: 6.5, sizeAttenuation: false, color: 0xd9471a, map: pointTexture, alphaTest: .2,
+        transparent: true, depthTest: false, depthWrite: false
+      });
+      const selection = new THREE.Points(markers, markerMaterial);
+      selection.renderOrder = 10;
+      rotatingGroup.add(selection);
+      disposableGeometries.push(markers);
+      disposableMaterials.push(markerMaterial);
+    }
+
     const raycaster = new THREE.Raycaster();
     raycaster.params.Points = { threshold: Math.max(0.045, material.size * 1.6) };
     const pointer = new THREE.Vector2();
@@ -435,8 +471,8 @@ function BrainScene({
       const tooltip = tooltipRef.current;
       if (!tooltip) return;
       const rect = container.getBoundingClientRect();
-      tooltip.style.setProperty('--tooltip-x', `${Math.min(Math.max(event.clientX - rect.left, 12), rect.width - 220)}px`);
-      tooltip.style.setProperty('--tooltip-y', `${Math.min(Math.max(event.clientY - rect.top, 18), rect.height - 18)}px`);
+      tooltip.style.setProperty('--tooltip-x', `${Math.min(Math.max(event.clientX - rect.left, 0), rect.width - 234)}px`);
+      tooltip.style.setProperty('--tooltip-y', `${Math.min(Math.max(event.clientY - rect.top, 62), rect.height - 62)}px`);
       if (hoveredUnitId !== unit.id) {
         tooltip.innerHTML = `
           <strong>${escapeTooltipText(unit.id)}</strong>
@@ -452,6 +488,7 @@ function BrainScene({
     };
     const handlePointerMove = (event: PointerEvent) => {
       if (!enableUnitHover) return;
+      if (controls && event.buttons) return hideUnitTooltip();
       const rect = renderer.domElement.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
       pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
@@ -547,11 +584,11 @@ function BrainScene({
             disposableGeometries.push(meshGeometry);
             disposeMaterial(child.material);
             const meshMaterial = new THREE.MeshPhongMaterial({
-              color: 0xb6c7ce,
-              emissive: 0x5f7f92,
+              color: inspectAnatomy ? 0x8bcfc8 : 0xb6c7ce,
+              emissive: inspectAnatomy ? 0x2a8f88 : 0x5f7f92,
               emissiveIntensity: 0.08,
               transparent: true,
-              opacity: (effectiveQuality === 'high' ? 0.32 : 0.26) * anatomyOpacity,
+              opacity: (inspectAnatomy ? 0.18 : effectiveQuality === 'high' ? 0.32 : 0.26) * anatomyOpacity,
               shininess: 22,
               side: THREE.DoubleSide,
               depthWrite: false,
@@ -593,6 +630,7 @@ function BrainScene({
     let slowFrameCount = 0;
     let lastFrameTime = performance.now();
     const clock = new THREE.Clock();
+    const startDirection = new THREE.Vector3(-.58, .65, .82).normalize();
     const paperWhite = new THREE.Color(0xfffdf8);
     const unitColor = new THREE.Color();
     const resize = () => {
@@ -604,6 +642,13 @@ function BrainScene({
       const renderHeight = Math.max(Math.round(height + overscanY * 2), 1);
       camera.aspect = renderWidth / renderHeight;
       camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(baseCameraFov) / 2) * (renderHeight / height)));
+      if (controls) {
+        const halfAngle = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.min(camera.aspect, 1));
+        const distance = 1.61 * scaledSceneScale / Math.sin(halfAngle);
+        camera.position.copy(startDirection).multiplyScalar(distance).add(controls.target);
+        camera.lookAt(controls.target);
+        controls.saveState();
+      }
       camera.updateProjectionMatrix();
       const visibleWorldHeight = 2 * camera.position.z * Math.tan(THREE.MathUtils.degToRad(baseCameraFov) / 2);
       const visibleWorldWidth = visibleWorldHeight * (width / height);
@@ -622,11 +667,13 @@ function BrainScene({
       setEffectiveQuality('fallback');
     };
     resize();
-    window.addEventListener('resize', resize);
+    const observer = new ResizeObserver(resize);
+    observer.observe(container);
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost, false);
 
     const animate = () => {
       frameId = window.requestAnimationFrame(animate);
+      if (document.hidden) return;
       const now = performance.now();
       const frameDuration = now - lastFrameTime;
       lastFrameTime = now;
@@ -653,7 +700,17 @@ function BrainScene({
       });
       const colorAttr = geometry.getAttribute('color') as THREE.BufferAttribute;
       const positionAttr = geometry.getAttribute('position') as THREE.BufferAttribute;
-      for (let index = 0; index < maxUnits; index += 1) {
+      if (markers && marked !== activeHighlightedUnits) {
+        const indices = markers.getIndex()!;
+        let count = 0;
+        activeUnits.forEach((unit, index) => {
+          if (activeHighlightedUnits.has(unit.id)) indices.setX(count++, index);
+        });
+        indices.needsUpdate = true;
+        markers.setDrawRange(0, count);
+        marked = activeHighlightedUnits;
+      }
+      for (let index = 0; !inspectAnatomy && index < maxUnits; index += 1) {
         const unit = activeUnits[index % Math.max(activeUnits.length, 1)];
         if (!unit) continue;
         const highlighted = activeHighlightedUnits.has(unit.id);
@@ -672,9 +729,19 @@ function BrainScene({
           unit.z
         );
       }
-      colorAttr.needsUpdate = true;
-      positionAttr.needsUpdate = true;
-      rotatingGroup.rotation.y = autoRotate ? time * 0.055 : 0;
+      if (controls) {
+        const state = propsRef.current;
+        if (camera.zoom !== state.zoom) {
+          camera.zoom = state.zoom;
+          camera.updateProjectionMatrix();
+        }
+        controls.autoRotate = state.rotating;
+        controls.update(Math.min(frameDuration / 1000, .1));
+      } else {
+        colorAttr.needsUpdate = true;
+        positionAttr.needsUpdate = true;
+        rotatingGroup.rotation.y = autoRotate ? time * 0.055 : 0;
+      }
       applySceneFocus();
       renderer.render(scene, camera);
     };
@@ -683,7 +750,9 @@ function BrainScene({
     return () => {
       disposed = true;
       window.cancelAnimationFrame(frameId);
-      window.removeEventListener('resize', resize);
+      observer.disconnect();
+      controls?.dispose();
+      orbit.current = null;
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost, false);
       renderer.domElement.removeEventListener('pointermove', handlePointerMove);
       renderer.domElement.removeEventListener('pointerleave', hideUnitTooltip);
@@ -695,7 +764,7 @@ function BrainScene({
       renderer.forceContextLoss();
       renderer.domElement.remove();
     };
-  }, [anatomyOpacity, autoReduceQuality, autoRotate, brainModelUrl, compact, effectiveQuality, effectiveRegionModelUrls, emphasizeRelevantProbes, enableUnitHover, focusCenter, focusOnProbeCluster, focusOnUnitCluster, hideFallbackShellOnModelLoad, sceneOffsetX, sceneOffsetY, sceneOverscan, sceneOverscanX, sceneOverscanY, sceneProbeTracks, sceneScale, sceneViewportOffsetX, sceneViewportOffsetY, settings, settings.cameraZ, settings.loadModel, settings.pixelRatio, settings.pointSize, settings.shellSegments, unitPointScale, visibleProbeIds, visibleUnits, webglFailed]);
+  }, [anatomyOpacity, autoReduceQuality, autoRotate, brainModelUrl, compact, effectiveQuality, effectiveRegionModelUrls, emphasizeRelevantProbes, enableUnitHover, focusCenter, focusOnProbeCluster, focusOnUnitCluster, hideFallbackShellOnModelLoad, inspectAnatomy, sceneOffsetX, sceneOffsetY, sceneOverscan, sceneOverscanX, sceneOverscanY, sceneProbeTracks, sceneScale, sceneViewportOffsetX, sceneViewportOffsetY, settings, settings.cameraZ, settings.loadModel, settings.pixelRatio, settings.pointSize, settings.shellSegments, unitPointScale, visibleProbeIds, visibleUnits, webglFailed]);
 
   if (webglFailed) {
     return (
@@ -706,9 +775,17 @@ function BrainScene({
   }
 
   return (
-    <div ref={mountRef} className={`brain-scene ${enableUnitHover ? 'interactive' : ''}`} aria-label="3D brain, probe, and unit activity visualization">
-      {enableUnitHover ? <div ref={tooltipRef} className="brain-unit-tooltip" aria-hidden="true" /> : null}
-    </div>
+    <>
+      <div ref={mountRef} className={`brain-scene ${enableUnitHover ? 'interactive' : ''}`} aria-label="3D brain, probe, and unit activity visualization">
+        {enableUnitHover ? <div ref={tooltipRef} className="brain-unit-tooltip" aria-hidden="true" /> : null}
+      </div>
+      {inspectAnatomy && <div className="recording-tools" role="group" aria-label="Anatomy view">
+        <button className="study-icon" title="Auto-rotate" aria-label="Auto-rotate" aria-pressed={rotating} onClick={() => setRotating(!rotating)}><Orbit /></button>
+        <button className="study-icon" title="Zoom out" aria-label="Zoom out" disabled={zoom <= .7} onClick={() => setZoom(Math.max(.7, zoom / 1.2))}><Minus /></button>
+        <button className="study-icon" title="Zoom in" aria-label="Zoom in" disabled={zoom >= 2.5} onClick={() => setZoom(Math.min(2.5, zoom * 1.2))}><Plus /></button>
+        <button className="study-icon" title="Reset view" aria-label="Reset view" onClick={() => { orbit.current?.reset(); setZoom(1); setRotating(false); }}><RotateCcw /></button>
+      </div>}
+    </>
   );
 }
 

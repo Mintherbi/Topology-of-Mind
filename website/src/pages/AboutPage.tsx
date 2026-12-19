@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowRight, ArrowUp, BookOpen } from 'lucide-react';
 import postOccupancyImage from '../../img/Post Occupancy Evaluation.png';
 import evolvedDesignImage from '../../img/Evolved Design Process.png';
 import datasetDemoImage from '../../img/Dataset Demo.gif';
@@ -16,6 +17,68 @@ import stimulusNaturalSceneImage from '../../img/stimulus-natural-scene.png';
 import stimulusStaticGratingImage from '../../img/stimulus-static-grating.png';
 
 const mathJaxSrc = 'https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js';
+
+const chapters = [
+  ['introduction', 'Introduction'],
+  ['relation', 'Knowing as relation'],
+  ['data', 'Visual experience'],
+  ['shape', 'From spikes to shape'],
+  ['models', 'Encoding and decoding'],
+  ['scenes', 'Natural scenes study'],
+  ['interface', 'The interface'],
+  ['design', 'Design after induction'],
+  ['discussion', 'Limits and open questions']
+] as const;
+
+const chapterNumber = (index: number) => String(index + 1).padStart(2, '0');
+
+function goToChapter(id: string) {
+  const heading = document.getElementById(id);
+  const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+  heading?.focus({ preventScroll: true });
+  if (id === chapters[0][0]) window.scrollTo({ top: 0, behavior });
+  else heading?.scrollIntoView({ block: 'start', behavior });
+}
+
+function EssayIndex() {
+  const [active, setActive] = useState(0);
+  const navigation = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const headings = chapters.map(([id]) => document.getElementById(id)!);
+    const update = () => {
+      const marker = window.innerWidth <= 860 ? Math.max(166, (navigation.current?.getBoundingClientRect().bottom ?? 0) + 24) : 140;
+      const atEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+      const next = headings.findIndex(heading => heading.getBoundingClientRect().top > marker);
+      setActive(atEnd || next === -1 ? headings.length - 1 : Math.max(0, next - 1));
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(headings[0].parentElement!);
+    window.addEventListener('scroll', update, { passive: true });
+    update();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('scroll', update);
+    };
+  }, []);
+
+  return <nav ref={navigation} className="essay-index" aria-label="Essay chapters">
+    <div className="essay-index-heading">
+      <span><BookOpen size={16} aria-hidden="true" /> Contents</span>
+      <span>{chapterNumber(active)} / {chapterNumber(chapters.length - 1)}</span>
+    </div>
+    <ol>
+      {chapters.map(([id, label], index) => <li key={id}>
+        <button aria-controls={id} aria-current={index === active ? 'location' : undefined} onClick={() => goToChapter(id)}>
+          <span>{chapterNumber(index)}</span>{label}
+        </button>
+      </li>)}
+    </ol>
+    <select aria-label="Essay chapter" value={chapters[active][0]} onChange={event => goToChapter(event.target.value)}>
+      {chapters.map(([id, label], index) => <option key={id} value={id}>{chapterNumber(index)} / {label}</option>)}
+    </select>
+  </nav>;
+}
 
 const stimulusFigures = [
   { src: stimulusDriftingGratingImage, alt: 'Drifting grating stimulus', label: 'Drift' },
@@ -89,10 +152,12 @@ function MathBlock({ children }: { children: string }) {
   return <div className="tom-math-display">{children}</div>;
 }
 
-function EssayFigure({ src, alt, caption }: { src: string; alt: string; caption?: string }) {
+function EssayFigure({ src, alt, caption, width = 1920, height = 1200 }: {
+  src: string; alt: string; caption?: string; width?: number; height?: number;
+}) {
   return (
     <figure className="about-figure">
-      <img src={src} alt={alt} />
+      <img src={src} alt={alt} width={width} height={height} loading="lazy" decoding="async" />
       {caption ? <figcaption>{caption}</figcaption> : null}
     </figure>
   );
@@ -102,14 +167,15 @@ export default function AboutPage() {
   useMathJax();
 
   return (
-    <section className="page-content about-page">
-      <div className="section-heading compact tab-stage-heading about-heading">
-        <p className="eyebrow">Project meaning</p>
+    <section className="study-surface study-about">
+      <aside className="essay-rail">
+        <p className="study-kicker">Topology of Mind / Research essay</p>
         <h1>About</h1>
-      </div>
+        <EssayIndex />
+      </aside>
 
       <article className="project-content">
-        <h2>Introduction</h2>
+        <h2 id="introduction" tabIndex={-1}>Introduction</h2>
         <p>
           <em>Topology of Mind</em> begins with a technological premise: a system that could generate architectural space in
           response to a specified emotional state. As affective computing, neural signal interpretation, and generative AI
@@ -118,7 +184,9 @@ export default function AboutPage() {
         </p>
         <EssayFigure
           src={postOccupancyImage}
+          width={1470} height={922}
           alt="Conventional architectural process in which feedback returns through post-occupancy evaluation"
+          caption="Post-occupancy evaluation / The feedback loop in a conventional design process."
         />
         <p>
           The project is not primarily concerned with building that tool. It uses the possibility of such a tool as a lens. If
@@ -132,7 +200,7 @@ export default function AboutPage() {
           experience becomes legible to machines, and how machine-scale representations might be returned to human perception.
         </p>
 
-        <h2>Knowing as Relation</h2>
+        <h2 id="relation" tabIndex={-1}>Knowing as Relation</h2>
         <p>
           Human knowledge is often described through two complementary procedures. Deduction extends relations inside an existing
           logical structure. It strengthens coherence, but it does not introduce fundamentally new information. Induction moves in
@@ -164,7 +232,7 @@ export default function AboutPage() {
           comprehension.
         </p>
 
-        <h2>Data: Visual Experience as Neural Activity</h2>
+        <h2 id="data" tabIndex={-1}>Data: Visual Experience as Neural Activity</h2>
         <p>
           The project uses the Allen Brain Observatory Visual Coding Neuropixels dataset, a large-scale record of neural activity
           from mice viewing controlled visual stimuli. The initial session was <code>779839471</code>, from mouse <code>760960653</code>.
@@ -186,7 +254,7 @@ export default function AboutPage() {
         <div className="stimulus-figure-grid">
           {stimulusFigures.map((figure) => (
             <figure key={figure.label}>
-              <img src={figure.src} alt={figure.alt} />
+              <img src={figure.src} alt={figure.alt} loading="lazy" decoding="async" />
               <figcaption>{figure.label}</figcaption>
             </figure>
           ))}
@@ -198,13 +266,15 @@ export default function AboutPage() {
           manipulated, and decoded.
         </p>
 
-        <h2>Process: From Spikes to Shape</h2>
+        <h2 id="shape" tabIndex={-1}>First Study: From Spikes to Shape</h2>
         <EssayFigure
           src={topologyDemoImage}
           alt="Topology workflow showing signal, state space, projection, Vietoris-Rips construction, and topological form"
+          caption="The original single-session visualization. Its shapes illustrated coordinate choices, not fixed properties of brain regions."
         />
         <EssayFigure
           src={vispTopologyProcessImage}
+          width={2501} height={2040}
           alt="VISp example showing PCA, UMAP, Vietoris-Rips neighborhood construction, and persistent homology"
           caption="A VISp example makes the passage from spikes to shape visible: the same regional population activity is projected as a PCA state space, reorganized through UMAP, connected as a Vietoris-Rips neighborhood graph, and read through persistent homology as a diagram of births and deaths."
         />
@@ -315,13 +385,14 @@ P=D^{-1}K,
           with.
         </p>
 
-        <h2>Encoding and Decoding: First Study</h2>
+        <h2 id="models" tabIndex={-1}>Encoding and Decoding: First Study</h2>
         <EssayFigure
           src={encodingDemoImage}
           alt="Encoding interface showing image input translated into predicted regional topological coordinates"
         />
         <EssayFigure
           src={latentDiffusionGridImage}
+          width={2631} height={889}
           alt="Latent diffusion reconstructions generated from coordinate-conditioned neural representations"
         />
         <p>
@@ -344,9 +415,9 @@ P=D^{-1}K,
           goal in themselves. They are evidence that the coordinate system can become a medium: a manipulable structure through
           which perception can be composed, varied, and returned as image.
         </p>
-        <EssayFigure src={conditionalVaeNaturalScenesImage} alt="Conditional VAE reconstructions of natural scene stimuli" />
+        <EssayFigure src={conditionalVaeNaturalScenesImage} width={1735} height={1330} alt="Conditional VAE reconstructions of natural scene stimuli" />
 
-        <h2>Natural Scenes Across 31 Mice</h2>
+        <h2 id="scenes" tabIndex={-1}>Natural Scenes Across 31 Mice</h2>
         <p>
           The photo study pools 4,700 units across 14 regions and 31 mice. Each of the 118 photographs has a state with three
           principal components per region. The first 20 presentations define the early response anchors. The last ten provide
@@ -361,15 +432,26 @@ P=D^{-1}K,
         <p>
           Six areas passed the graph repeatability and readout checks: VISp, VISam, VISrl, VISl, VISpm and VISal. Each has
           its own network of response states. No dominant loop was confirmed. Studio uses eight diffusion coordinates per
-          area for synthesis and only three display dimensions for the glass surface. Changing one regional target while
-          retaining five others produces a synthetic variation, not the original photograph or a new neural measurement.
+          area for synthesis. Changing one regional target while retaining five others produces a synthetic variation,
+          not the original photograph or a new neural measurement.
         </p>
-        <h2>The Website as Interface</h2>
+        <p>
+          The glass follows the response graph. The first three diffusion coordinates place the dots. The glass spans
+          a triangle only when all three links are present. Where neighboring triangles lie close to a common plane,
+          we smooth the glass into a thin sheet with rounded edges. Narrow branches follow their links. The dots stay
+          in place, and we test for loops separately using the original response distances.
+        </p>
+        <a href="#topology" className="study-link">Explore Topology <ArrowRight aria-hidden="true" /></a>
+        <h2 id="interface" tabIndex={-1}>The Website as Interface</h2>
         <p>
           The Dataset tab links stimulus conditions to brain anatomy and neural signal traces. It places natural scenes, gratings,
-          and other controlled inputs beside regional units and probe positions, making the apparatus of measurement visible. The
-          Topology tab turns the analysis into a visible transformation: signal, neural state space, PCA/UMAP, Vietoris-Rips
-          construction, and topology. The user watches spikes become shape.
+          and other controlled inputs beside regional units and probe positions, making the apparatus of measurement visible.
+        </p>
+        <p>
+          In Topology, each photograph is a point. Neighbors are determined by distances between the full regional responses,
+          before PCA or UMAP. The Vietoris-Rips analysis tracks gaps as the distance threshold changes. Separately, the five
+          nearest neighbors of each point form a graph. Two-step diffusion on that graph determines the layout. Comparing
+          links across early and late presentations shows which relationships returned, even in the absence of a dominant loop.
         </p>
         <EssayFigure
           src={decodingDemoImage}
@@ -382,7 +464,7 @@ P=D^{-1}K,
           if experience can be placed in a coordinate system, what kinds of authorship become possible?
         </p>
 
-        <h2>Design After Induction</h2>
+        <h2 id="design" tabIndex={-1}>Design After Induction</h2>
         <p>
           Design and art can be understood as practices that shape structures capable of eliciting emotional responses.
           Traditionally, designers develop this capacity through long cycles of exposure, intuition, feedback, and revision. This
@@ -392,11 +474,13 @@ P=D^{-1}K,
         <div className="process-comparison-grid">
           <EssayFigure
             src={postOccupancyImage}
+            width={1470} height={922}
             alt="Conventional architectural feedback loop in which post-occupancy evaluation returns slowly to future projects"
             caption="Conventional post-occupancy feedback"
           />
           <EssayFigure
             src={evolvedDesignImage}
+            width={1448} height={1086}
             alt="Evolved design process in which neural response modeling and live sensing can update design decisions continuously"
             caption="Evolved affective feedback loop"
           />
@@ -411,7 +495,7 @@ P=D^{-1}K,
           speculative process model opened by the experiment.
         </p>
 
-        <h2>Discussion: Limits and Open Proposal</h2>
+        <h2 id="discussion" tabIndex={-1}>Discussion: Limits and Open Proposal</h2>
         <p>
           The experiment does not prove that emotion can be computed from neural activity, nor that architecture can be
           deterministically generated from such a model. Its evidence is deliberately narrower. The data come from mice viewing
@@ -433,6 +517,10 @@ P=D^{-1}K,
           ambiguous, and where the designer must continue to interpret, select, and question the translation between feeling, data,
           and form.
         </p>
+        <footer className="essay-end">
+          <a className="study-link" href="#dataset">View Dataset <ArrowRight aria-hidden="true" /></a>
+          <button className="study-icon" aria-label="Back to introduction" title="Back to introduction" onClick={() => goToChapter('introduction')}><ArrowUp /></button>
+        </footer>
       </article>
     </section>
   );

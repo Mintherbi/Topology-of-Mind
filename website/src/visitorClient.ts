@@ -126,19 +126,26 @@ async function decode(url: string) {
   return image;
 }
 
-export async function loadVisitor(signal: AbortSignal, region = 'VISp') {
+function visitorAsset(region: string, file: string) {
   if (!Object.hasOwnProperty.call(graphAreas, region)) throw new Error('Unknown chart');
   const directory = region === 'VISp' ? profile : `photo-response-v1/${region}`;
-  const asset = (file: string) => getPublicAssetUrl(`/${directory}/${file}`)!;
-  const response = await fetch(asset('manifest.json'), { signal, cache: 'no-cache' });
+  return getPublicAssetUrl(`/${directory}/${file}`)!;
+}
+
+export async function loadVisitorAtlas(signal: AbortSignal, region: string) {
+  const response = await fetch(visitorAsset(region, 'manifest.json'), { signal, cache: 'no-cache' });
   if (!response.ok) throw new Error('Missing regional data');
-  const atlas = checkAtlas(await response.json(), region);
+  return checkAtlas(await response.json(), region);
+}
+
+export async function loadVisitor(signal: AbortSignal, region = 'VISp', loaded?: VisitorAtlas) {
+  const atlas = loaded ? checkAtlas(loaded, region) : await loadVisitorAtlas(signal, region);
   const { columns, tileSize, url } = atlas.sprite;
-  const sheet = await decode(asset(url));
+  const sheet = await decode(visitorAsset(region, url));
   if (sheet.naturalWidth !== columns * tileSize || sheet.naturalHeight !== Math.ceil(atlas.nodes.length / columns) * tileSize) {
     throw new Error('Invalid regional image sheet');
   }
-  return { atlas, sheet, film: atlas.example.animationUrl ? asset(atlas.example.animationUrl) : null };
+  return { atlas, sheet, film: atlas.example.animationUrl ? visitorAsset(region, atlas.example.animationUrl) : null };
 }
 
 function visitorEndpoint(): string | null {

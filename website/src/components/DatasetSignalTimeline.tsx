@@ -1,14 +1,10 @@
 import { useEffect, useMemo } from 'react';
+import { Pause, Play } from 'lucide-react';
 import { REGION_COLORS } from '../fallbackData';
 import type { BrainUnit, StimulusCondition, UnitSignalTrace } from '../types';
 
 const MAX_VISIBLE_SIGNALS = 24;
 const FALLBACK_SIGNAL_SAMPLES = 96;
-const SVG_WIDTH = 1800;
-const LABEL_WIDTH = 72;
-const RIGHT_PADDING = 16;
-const TOP_PADDING = 16;
-const BOTTOM_PADDING = 10;
 const HEATMAP_COLUMNS = 96;
 
 interface DatasetSignalTimelineProps {
@@ -148,14 +144,11 @@ export default function DatasetSignalTimeline({
   const frameCount = frameCountForRows(rows, trace);
   const safeFrame = Math.max(0, Math.min(currentFrame, frameCount - 1));
   const columnCount = Math.min(HEATMAP_COLUMNS, Math.max(frameCount, 1));
-  const heatmapWidth = SVG_WIDTH - LABEL_WIDTH - RIGHT_PADDING;
-  const cellWidth = heatmapWidth / Math.max(columnCount, 1);
-  const laneHeight = 8.4;
-  const laneGap = 1.6;
-  const chartHeight = TOP_PADDING + BOTTOM_PADDING + rows.length * laneHeight + Math.max(0, rows.length - 1) * laneGap;
+  const signals = useMemo(() => rows.map(row => normalizeValues(row.values)), [rows]);
   const highlightedSet = new Set(highlightedUnitIds);
   const activeTime = frameToTime(trace, safeFrame, frameCount);
-  const signalSource = rows[0]?.source === 'exported' ? 'exported heatmap' : 'generated heatmap';
+  const timeLabel = frameToTime(trace, frameCount - 1, frameCount) < 1 ? `${(activeTime * 1000).toFixed(1)} ms` : `${activeTime.toFixed(2)} s`;
+  const recorded = rows[0]?.source === 'exported';
 
   useEffect(() => {
     if (rows.length === 0) return;
@@ -166,14 +159,13 @@ export default function DatasetSignalTimeline({
     <section className="dataset-signal-panel" aria-label="Selected stimulus unit signals">
       <div className="dataset-signal-header">
         <div className="dataset-signal-title">
-          <strong>Unit signals</strong>
-          <span>
-            {rows.length} units | {signalSource} | streaming | t={activeTime.toFixed(2)}s
-          </span>
+          <h2>Unit signals</h2>
+          <span data-recorded={recorded}>{recorded ? 'Recorded' : 'Simulated'} &middot; {rows.length} units</span>
         </div>
         <div className="dataset-signal-controls">
-          <button className="secondary-action dataset-signal-play" onClick={onTogglePlayback} aria-label={isPlaying ? 'Pause unit signal playback' : 'Play unit signal playback'} title={isPlaying ? 'Pause' : 'Play'}>
-            <span>{isPlaying ? 'Pause' : 'Play'}</span>
+          <button className="study-icon dataset-signal-play" onClick={onTogglePlayback} disabled={frameCount < 2}
+            aria-label={isPlaying ? 'Pause unit signal playback' : 'Play unit signal playback'} title={isPlaying ? 'Pause' : 'Play'}>
+            {isPlaying ? <Pause /> : <Play />}
           </button>
           <input
             className="dataset-signal-scrubber"
@@ -183,59 +175,41 @@ export default function DatasetSignalTimeline({
             value={safeFrame}
             onChange={(event) => onFrameChange(Number(event.currentTarget.value))}
             aria-label="Unit signal playback frame"
+            aria-valuetext={timeLabel}
           />
+          <span className="recording-time">{timeLabel}</span>
         </div>
       </div>
-
-      <svg viewBox={`0 0 ${SVG_WIDTH} ${chartHeight}`} preserveAspectRatio="none" className="dataset-signal-svg dataset-signal-heatmap" role="img" aria-label="Streaming unit firing-rate heatmap for selected stimulus">
-        <rect className="dataset-signal-stream-glow" x={SVG_WIDTH - RIGHT_PADDING - cellWidth * 3} y="8" width={cellWidth * 3} height={chartHeight - 14} />
+      <div className="recording-matrix" role="group" aria-label="Unit activity heatmap">
         {rows.map((row, rowIndex) => {
-          const top = TOP_PADDING + rowIndex * (laneHeight + laneGap);
-          const normalized = normalizeValues(row.values);
+          const normalized = signals[rowIndex];
           const isHighlighted = highlightedSet.has(row.unitId);
+          const label = `${row.region} / Unit ${row.unitId}`;
           return (
-            <g
+            <button
               key={row.unitId}
-              className={`dataset-signal-row dataset-signal-heatmap-row ${isHighlighted ? 'highlighted' : ''}`}
+              className="recording-row"
+              aria-pressed={isHighlighted}
+              aria-label={label}
+              title={label}
               onClick={() => {
                 const next = isHighlighted ? highlightedUnitIds.filter((unitId) => unitId !== row.unitId) : [...highlightedUnitIds, row.unitId];
                 onHighlightedUnitIdsChange(next.slice(-16));
               }}
             >
-              <rect className="dataset-signal-row-hitbox" x="0" y={top - 2} width={SVG_WIDTH} height={laneHeight + 4} rx="4" />
-              <circle cx="12" cy={top + laneHeight * 0.5} r="2.2" fill={row.color} />
-              <text x="22" y={top + laneHeight * 0.5 + 2.3}>{row.region}</text>
-              {Array.from({ length: columnCount }, (_, columnIndex) => {
-                const frameIndex = wrappedFrameIndex(safeFrame, columnIndex, columnCount, frameCount);
-                const value = normalized[frameIndex % Math.max(normalized.length, 1)] ?? 0;
-                const opacity = heatmapOpacity(value, columnIndex, columnCount, isHighlighted);
-                return (
-                  <rect
-                    key={`${row.unitId}:${columnIndex}`}
-                    className="dataset-signal-heatmap-cell"
-                    x={LABEL_WIDTH + columnIndex * cellWidth + 0.45}
-                    y={top}
-                    width={Math.max(1.4, cellWidth - 0.9)}
-                    height={laneHeight}
-                    rx="1.3"
-                    opacity={opacity}
-                    style={{ fill: row.color }}
-                  />
-                );
-              })}
-              <rect
-                className="dataset-signal-current-cell"
-                x={LABEL_WIDTH + (columnCount - 1) * cellWidth + 0.45}
-                y={top - 0.4}
-                width={Math.max(1.4, cellWidth - 0.9)}
-                height={laneHeight + 0.8}
-                rx="1.5"
-              />
-            </g>
+              <span><i style={{ backgroundColor: row.color }} />{row.region === 'nan' ? 'N/A' : row.region}</span>
+              <svg viewBox={`0 0 ${columnCount * 10} 10`} preserveAspectRatio="none" aria-hidden="true">
+                {Array.from({ length: columnCount }, (_, columnIndex) => {
+                  const frameIndex = wrappedFrameIndex(safeFrame, columnIndex, columnCount, frameCount);
+                  const value = normalized[frameIndex % normalized.length] ?? 0;
+                  return <rect key={columnIndex} x={columnIndex * 10} width="9.5" height="10"
+                    opacity={heatmapOpacity(value, columnIndex, columnCount, isHighlighted)} />;
+                })}
+              </svg>
+            </button>
           );
         })}
-        <line className="dataset-signal-stream-edge" x1={SVG_WIDTH - RIGHT_PADDING} y1="8" x2={SVG_WIDTH - RIGHT_PADDING} y2={chartHeight - 7} />
-      </svg>
+      </div>
     </section>
   );
 }

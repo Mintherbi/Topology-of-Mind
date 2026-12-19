@@ -1,529 +1,271 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { SignalTracePanel } from '../components/Charts';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { ArrowUpRight, BookOpen, ChevronLeft, ChevronRight, Pause, Play, RefreshCw, X } from 'lucide-react';
 import TopologyMorphScene from '../components/TopologyMorphScene';
-import TopologyStepAxis from '../components/TopologyStepAxis';
-import type { Point3D, SiteData, TopologyFrame, TopologyRegion } from '../types';
-import { REGION_COLORS } from '../fallbackData';
-import { buildTopologyStepLayouts, type ProjectionMode, type TopologyStepKey } from '../utils/topologyLayouts';
+import TopologyStepAxis, { type TopologyAxisStep } from '../components/TopologyStepAxis';
+import { loadResponseGeometry, sceneLabel, type ResponseGeometry } from '../photoResearch';
+import { graphAreas, type SelectionProps } from '../visitorClient';
+import { buildTopologyStepLayouts, responseDistance, TRIANGLE_CAP, type ProjectionMode } from '../utils/topologyLayouts';
 
-interface TopologyPageProps {
-  data: SiteData;
-}
+type Atlas = Awaited<ReturnType<typeof loadResponseGeometry>>;
 
-const steps: Array<{ key: TopologyStepKey; label: string; symbol: string; notation: string; description: string; mapping?: string }> = [
-  {
-    key: 'signal',
-    label: 'Signal',
-    symbol: '𝒮ᵣ',
-    notation: 'regional neural signals',
-    description: 'Stimulus-aligned spike events are grouped by brain region, counted in 50 ms windows, smoothed, and z-score normalized. These traces preserve the temporal activity from which every downstream representation is constructed.',
-    mapping: 'normalize'
-  },
-  {
-    key: 'state',
-    label: 'Neural State Space',
-    symbol: 'ℝᴺʳ',
-    notation: 'population state space',
-    description: 'At each time point, the normalized activity of every neuron in a region becomes one population vector. Stacking these vectors through time forms Xᵣ ∈ ℝᵀˣᴺʳ, a trajectory through the region’s high-dimensional neural state space.',
-    mapping: 'PCA / UMAP'
-  },
-  {
-    key: 'projection',
-    label: 'PCA/UMAP',
-    symbol: 'ℝᵈ',
-    notation: 'low-dimensional embedding',
-    description: 'PCA projects population states onto variance-preserving axes, while UMAP reorganizes them around local neighborhood structure. The result is not a literal picture of the brain, but a lower-dimensional view of relationships among neural states.',
-    mapping: 'VRε'
-  },
-  {
-    key: 'vr',
-    label: 'Vietoris-Rips',
-    symbol: 'VRε(Pᵣ)',
-    notation: 'simplicial complex',
-    description: 'Projected states are connected whenever their pairwise distance is at most ε, producing a Vietoris-Rips complex. Increasing ε creates a filtration in which persistent homology tracks the birth, survival, and death of components, loops, and higher-dimensional features.',
-    mapping: 'φᵣ'
-  },
-  {
-    key: 'topology',
-    label: 'Topology',
-    symbol: '[0,1]',
-    notation: 'topological coordinate',
-    description: 'Validated structure becomes a region-specific coordinate policy: circular coordinates for dominant loops, transition or density diffusion coordinates for flow-like geometry, and principal-component coordinates where the manifold is better described by local graph fragments.',
-  }
+const steps: (TopologyAxisStep & { title: string })[] = [
+  { key: 'signal', label: 'Signal', title: 'Firing rates', symbol: 'Hz', notation: 'Mean firing rate', mapping: 'pool' },
+  { key: 'state', label: 'State space', title: 'Response distances', symbol: 'D', notation: 'Response distances', mapping: 'project' },
+  { key: 'projection', label: 'PCA / UMAP', title: 'Projection', symbol: 'ℝ³', notation: 'Three display axes', mapping: 'test gaps' },
+  { key: 'vr', label: 'Vietoris-Rips', title: 'Distance filtration', symbol: 'VRε', notation: 'Distance threshold', mapping: 'compare' },
+  { key: 'topology', label: 'Topology', title: 'Diffusion graph', symbol: 'Ψ', notation: 'Diffusion coordinates' }
 ];
 
-const VR_TRAILING_WINDOW_SECONDS = 2;
-const VR_MIN_WINDOW_POINTS = 72;
-const MAX_DISPLAY_FRAMES = 900;
-const MAX_DISPLAY_CLOUD_POINTS = 900;
-const MORPH_TRANSITION_MS = 520;
-const SIGNAL_CHANNEL_COUNT = 6;
-
-interface PlaybackTimeValues {
-  values: number[];
-  source: 'real' | 'demo';
-}
-
-interface SignalChannel {
-  label: string;
-  values: number[];
-  color: string;
-}
-
-interface TimeWindowResult {
-  points: Point3D[];
-  originalIndices: number[];
-  activePointIndex: number;
-  startTime: number;
-  endTime: number;
-  duration: number;
-  sampleCount: number;
-}
-
-function attachRegion(points: Point3D[], region: string): Point3D[] {
-  return points.map((point) => (point.region === region ? point : { ...point, region }));
-}
-
-function sampleEvenly<T>(items: T[], maxItems: number): T[] {
-  if (items.length <= maxItems) return items;
-  if (maxItems <= 1) return items.slice(0, Math.max(0, maxItems));
-
-  const lastIndex = items.length - 1;
-  return Array.from({ length: maxItems }, (_, index) => {
-    const sourceIndex = Math.round((index / (maxItems - 1)) * lastIndex);
-    return items[sourceIndex];
-  });
-}
-
-function getDisplayFrameSequence(topology: TopologyRegion | undefined): TopologyFrame[] {
-  const source = topology?.trajectory?.length ? topology.trajectory : topology?.points ?? [];
-  return sampleEvenly(source, MAX_DISPLAY_FRAMES);
-}
-
-function getDisplayCloudPoints(topology: TopologyRegion): Point3D[] {
-  const source = topology.points.length ? topology.points : topology.trajectory ?? [];
-  return sampleEvenly(source, MAX_DISPLAY_CLOUD_POINTS);
-}
-
-function signalFromPoints(points: Array<Point3D & { signal?: number }>): number[] {
-  if (points.length === 0) return [0];
-  const rawValues = points.map((point, index) => {
-    const radius = Math.sqrt(point.x * point.x + point.y * point.y + point.z * point.z);
-    const phase = Math.sin(index * 0.17) * 0.18 + Math.cos(index * 0.071) * 0.11;
-    return (point.signal ?? point.value ?? radius) + phase;
-  });
-  const min = Math.min(...rawValues);
-  const max = Math.max(...rawValues);
-  const range = max - min || 1;
-  return rawValues.map((value) => 0.08 + ((value - min) / range) * 0.92);
-}
-
-function normalizeValues(values: number[]): number[] {
-  if (values.length === 0) return [0];
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const range = max - min || 1;
-  return values.map((value) => 0.08 + ((value - min) / range) * 0.92);
-}
-
-function fallbackSignalValues(points: TopologyFrame[], channelIndex: number): number[] {
-  switch (channelIndex % SIGNAL_CHANNEL_COUNT) {
-    case 0:
-      return points.map((point, index) => point.x + Math.sin(index * 0.07) * 0.05);
-    case 1:
-      return points.map((point, index) => point.y + Math.cos(index * 0.09) * 0.05);
-    case 2:
-      return points.map((point, index) => point.z + Math.sin(index * 0.13 + 0.7) * 0.04);
-    case 3:
-      return signalFromPoints(points);
-    case 4:
-      return points.map((point, index) => Math.sqrt(point.x * point.x + point.y * point.y) + Math.sin(index * 0.11 + 0.4) * 0.05);
-    default:
-      return points.map((point, index) => point.x - point.y + point.z * 0.7 + Math.cos(index * 0.05 + 0.8) * 0.04);
-  }
-}
-
-function signalChannelsFromPoints(points: TopologyFrame[], baseColor: string): SignalChannel[] {
-  const palette = [baseColor, '#8c7760', '#29465a', '#687279', '#9a5f55', '#5f7c68'];
-  return Array.from({ length: SIGNAL_CHANNEL_COUNT }, (_, channelIndex) => {
-    const hasExplicitChannel = points.some((point) => {
-      const value = point.signals?.[channelIndex];
-      return typeof value === 'number' && Number.isFinite(value);
-    });
-    const values = hasExplicitChannel
-      ? points.map((point) => {
-          const value = point.signals?.[channelIndex];
-          return typeof value === 'number' && Number.isFinite(value) ? value : 0;
-        })
-      : fallbackSignalValues(points, channelIndex);
-
-    return {
-      label: `Ch ${channelIndex + 1}`,
-      values: normalizeValues(values),
-      color: palette[channelIndex % palette.length]
-    };
-  });
-}
-
-function deriveTimeValues(points: TopologyFrame[]): PlaybackTimeValues {
-  if (points.length === 0) return { values: [0], source: 'demo' };
-  const rawTimes = points.map((point) => (typeof point.time === 'number' && Number.isFinite(point.time) ? point.time : null));
-  const hasRealTime = rawTimes.some((timeValue) => timeValue !== null);
-  if (!hasRealTime) {
-    return { values: points.map((_, index) => index / 30), source: 'demo' };
-  }
-
-  const filledTimes = rawTimes.reduce<number[]>((times, timeValue, index) => {
-    if (timeValue !== null) {
-      times.push(timeValue);
-      return times;
-    }
-    const previousTime = times[index - 1] ?? 0;
-    times.push(previousTime + 1 / 30);
-    return times;
-  }, []);
-  const firstTime = filledTimes[0] ?? 0;
-  return { values: filledTimes.map((timeValue) => Math.max(0, timeValue - firstTime)), source: 'real' };
-}
-
-function frameForTime(timeValues: number[], playbackTime: number): number {
-  if (timeValues.length <= 1) return 0;
-  let low = 0;
-  let high = timeValues.length - 1;
-  while (low <= high) {
-    const middle = Math.floor((low + high) / 2);
-    if (timeValues[middle] <= playbackTime) low = middle + 1;
-    else high = middle - 1;
-  }
-  return Math.max(0, Math.min(high, timeValues.length - 1));
-}
-
-function buildTrailingTimeWindow(
-  points: Point3D[],
-  timeValues: number[],
-  currentFrame: number,
-  currentTime: number,
-  windowSeconds: number = VR_TRAILING_WINDOW_SECONDS,
-  minWindowPoints: number = VR_MIN_WINDOW_POINTS
-): TimeWindowResult {
-  if (points.length === 0) {
-    return {
-      points: [],
-      originalIndices: [],
-      activePointIndex: -1,
-      startTime: 0,
-      endTime: 0,
-      duration: 0,
-      sampleCount: 0
-    };
-  }
-
-  const activeFrame = Math.max(0, Math.min(points.length - 1, currentFrame));
-  const frameTime = timeValues[activeFrame];
-  const endTime = typeof frameTime === 'number' && Number.isFinite(frameTime) ? frameTime : currentTime;
-  const firstTime = typeof timeValues[0] === 'number' && Number.isFinite(timeValues[0]) ? timeValues[0] : 0;
-  const requestedStartTime = Math.max(firstTime, endTime - windowSeconds);
-  const originalIndices: number[] = [];
-
-  for (let index = 0; index <= activeFrame; index += 1) {
-    const sampleTime = typeof timeValues[index] === 'number' && Number.isFinite(timeValues[index]) ? timeValues[index] : index / 30;
-    if (sampleTime >= requestedStartTime && sampleTime <= endTime) originalIndices.push(index);
-  }
-
-  if (!originalIndices.includes(activeFrame)) originalIndices.push(activeFrame);
-
-  if (originalIndices.length < minWindowPoints) {
-    const targetCount = Math.min(points.length, Math.max(minWindowPoints, originalIndices.length));
-    const startIndex = Math.max(0, Math.min(activeFrame, points.length - targetCount));
-    const endIndex = Math.min(points.length - 1, startIndex + targetCount - 1);
-    for (let index = startIndex; index <= endIndex; index += 1) {
-      if (!originalIndices.includes(index)) originalIndices.push(index);
-    }
-  }
-
-  originalIndices.sort((first, second) => first - second);
-
-  const startTime = originalIndices.length > 0 ? timeValues[originalIndices[0]] ?? requestedStartTime : requestedStartTime;
-  const finalIndex = originalIndices[originalIndices.length - 1] ?? activeFrame;
-  const finalTime = timeValues[finalIndex] ?? endTime;
-  return {
-    points: originalIndices.map((index) => points[index]),
-    originalIndices,
-    activePointIndex: originalIndices.indexOf(activeFrame),
-    startTime,
-    endTime: finalTime,
-    duration: Math.max(0, finalTime - startTime),
-    sampleCount: originalIndices.length
-  };
-}
-
-export default function TopologyPage({ data }: TopologyPageProps) {
-  const [activeStep, setActiveStep] = useState(0);
-  const [isTransitioning, setIsTransitioning] = useState(false);
-  const [epsilon, setEpsilon] = useState(0.42);
-  const [region, setRegion] = useState(data.topology[0]?.region ?? 'VISp');
-  const [currentFrame, setCurrentFrame] = useState(0);
-  const [projectionMode, setProjectionMode] = useState<ProjectionMode>('pca');
-  const [isPlaying, setIsPlaying] = useState(() => {
-    const initialTopology = data.topology[0];
-    const initialFrameCount = initialTopology?.trajectory?.length || initialTopology?.points.length || 0;
-    return initialFrameCount > 1;
-  });
-  const [speed, setSpeed] = useState(0.25);
-  const playbackRef = useRef({ lastTime: 0, playbackTime: 0 });
-  const currentFrameRef = useRef(0);
-  const transitionTimerRef = useRef<number | undefined>(undefined);
-  const activeTopology = data.topology.find((item) => item.region === region) ?? data.topology[0];
-  const frameSequence = useMemo<TopologyFrame[]>(() => getDisplayFrameSequence(activeTopology), [activeTopology]);
-  const playbackTimes = useMemo(() => deriveTimeValues(frameSequence), [frameSequence]);
-  const timeValues = playbackTimes.values;
-  const totalTime = timeValues[timeValues.length - 1] ?? 0;
-  const totalFrames = Math.max(frameSequence.length, 1);
-  const color = REGION_COLORS[activeTopology?.region ?? 'Other'] ?? REGION_COLORS.Other;
-  const activePoints = useMemo(() => attachRegion(frameSequence, activeTopology?.region ?? region), [activeTopology, frameSequence, region]);
-  const activeTopologyPoints = useMemo(
-    () => (activeTopology ? attachRegion(getDisplayCloudPoints(activeTopology), activeTopology.region) : []),
-    [activeTopology]
-  );
-  const signalChannels = useMemo(() => signalChannelsFromPoints(frameSequence, color), [color, frameSequence]);
-  const stateSignalChannels = useMemo(() => signalChannels.slice(0, 3), [signalChannels]);
-  const stateCoordinateValues = useMemo(
-    () =>
-      stateSignalChannels.map((channel) => {
-        const frameIndex = Math.max(0, Math.min(currentFrame, channel.values.length - 1));
-        return channel.values[frameIndex] ?? 0;
-      }),
-    [currentFrame, stateSignalChannels]
-  );
-  const stateCoordinateText = `[CH1, CH2, CH3] = [${stateCoordinateValues.map((value) => value.toFixed(2)).join(', ')}]`;
-  const currentTime = timeValues[currentFrame] ?? 0;
-  const timestampSource = playbackTimes.source === 'real' ? 'real' : 'demo';
-  const canPlay = totalFrames > 1 && totalTime > 0;
-  const vrWindow = useMemo(
-    () => buildTrailingTimeWindow(activePoints, timeValues, currentFrame, currentTime),
-    [activePoints, timeValues, currentFrame, currentTime]
-  );
-  const activeStepKey = steps[activeStep]?.key ?? 'signal';
-  const isProjectionStep = activeStepKey === 'projection';
-  const isTopologyStep = activeStepKey === 'topology';
-  const topologyLayouts = useMemo(
-    () => buildTopologyStepLayouts({
-      frames: activePoints,
-      topologyPoints: activeTopologyPoints,
-      signalChannels,
-      projectionMode,
-      policy: activeTopology?.policy,
-      region: activeTopology?.region ?? region,
-      epsilon,
-      vrOriginalIndices: vrWindow.originalIndices
-    }),
-    [activePoints, activeTopologyPoints, signalChannels, projectionMode, activeTopology?.policy, activeTopology?.region, region, epsilon, vrWindow.originalIndices]
-  );
-
-  const updatePlaybackFrame = (nextFrame: number) => {
-    const boundedFrame = Math.max(0, Math.min(totalFrames - 1, Math.floor(nextFrame)));
-    currentFrameRef.current = boundedFrame;
-    playbackRef.current.playbackTime = timeValues[boundedFrame] ?? 0;
-    setCurrentFrame(boundedFrame);
-  };
-
-  useEffect(() => {
-    if (data.topology.length === 0) return;
-    if (!data.topology.some((item) => item.region === region)) {
-      setRegion(data.topology[0].region);
-      updatePlaybackFrame(0);
-    }
-  }, [data.topology, region]);
-
-  useEffect(() => {
-    setCurrentFrame((frame) => {
-      const boundedFrame = Math.max(0, Math.min(frame, totalFrames - 1));
-      currentFrameRef.current = boundedFrame;
-      playbackRef.current.playbackTime = timeValues[boundedFrame] ?? 0;
-      return boundedFrame;
-    });
-  }, [timeValues, totalFrames]);
-
-  useEffect(() => {
-    currentFrameRef.current = currentFrame;
-  }, [currentFrame]);
-
-  useEffect(() => {
-    if (!isPlaying || !canPlay) return;
-    playbackRef.current = { lastTime: performance.now(), playbackTime: timeValues[currentFrameRef.current] ?? 0 };
-    let frameId = 0;
-
-    const tick = (time: number) => {
-      const elapsedMs = time - playbackRef.current.lastTime;
-      playbackRef.current.lastTime = time;
-      const nextPlaybackTime = playbackRef.current.playbackTime + (elapsedMs / 1000) * Math.max(0.01, speed);
-      playbackRef.current.playbackTime = nextPlaybackTime >= totalTime ? nextPlaybackTime % totalTime : nextPlaybackTime;
-      const nextFrame = frameForTime(timeValues, playbackRef.current.playbackTime);
-      currentFrameRef.current = nextFrame;
-      setCurrentFrame(nextFrame);
-      frameId = window.requestAnimationFrame(tick);
-    };
-
-    frameId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(frameId);
-  }, [isPlaying, canPlay, speed, timeValues, totalTime]);
-
-  useEffect(() => {
-    return () => {
-      if (transitionTimerRef.current !== undefined) window.clearTimeout(transitionTimerRef.current);
-    };
-  }, []);
-
-  const navigateToStep = (nextStep: number) => {
-    if (isTransitioning) return;
-    const boundedStep = Math.max(0, Math.min(steps.length - 1, nextStep));
-    if (boundedStep === activeStep) return;
-    setActiveStep(boundedStep);
-    setIsTransitioning(true);
-    if (transitionTimerRef.current !== undefined) window.clearTimeout(transitionTimerRef.current);
-    transitionTimerRef.current = window.setTimeout(() => {
-      setIsTransitioning(false);
-      transitionTimerRef.current = undefined;
-    }, MORPH_TRANSITION_MS);
-  };
-
+function LoopExample() {
   return (
-    <section className="topology-page">
-      <div className="topology-stage">
-        <div className="section-heading compact tab-stage-heading topology-stage-heading">
-          <p className="eyebrow">From spikes to shape</p>
-          <h1>Topology</h1>
-          <p aria-live="polite">{steps[activeStep].description}</p>
-        </div>
+    <figure className="topology-loop-example">
+      <div className="topology-loop-stages">
+        {['Separate points', 'One loop', 'Filled gap'].map((label, index) => (
+          <div key={label}>
+            <svg viewBox="0 0 72 60" aria-hidden="true">
+              {index > 0 && <path d="M14 8H58V52H14Z" stroke="currentColor" strokeWidth="2" fill={index === 2 ? '#aed9ce' : 'none'} />}
+              {index === 2 && <path d="M14 8L58 52M14 52L58 8" stroke="currentColor" strokeWidth="1.5" />}
+              {[14, 58].map(horizontal => [8, 52].map(vertical => (
+                <circle key={`${horizontal}-${vertical}`} cx={horizontal} cy={vertical} r="4" fill="currentColor" />
+              )))}
+            </svg>
+            <strong>{label}</strong>
+            <span>{['ε < 1', '1 ≤ ε < √2', 'ε ≥ √2'][index]}</span>
+          </div>
+        ))}
+      </div>
+      <figcaption>Four points on a unit square. The sides connect at distance 1. At √2 the diagonals join and triangles fill the gap.</figcaption>
+    </figure>
+  );
+}
 
-        <div className="main-visual-panel topology-visual-panel">
-          <div className="topology-scene-layer">
-            <TopologyMorphScene
-              layouts={topologyLayouts}
-              activeStep={activeStepKey}
-              currentFrame={currentFrame}
-              color={color}
-              stateCoordinateText={stateCoordinateText}
-              transitionDurationMs={MORPH_TRANSITION_MS}
-              className="topology-morph-scene"
-            />
-            {activeStepKey === 'signal' && (
-              <div className="topology-signal-overlay active">
-                <SignalTracePanel
-                  channels={signalChannels}
-                  timeValues={timeValues}
-                  color={color}
-                  currentFrame={currentFrame}
-                  className="topology-signal-traces"
-                  showChannelLabels={false}
-                  showCaption={false}
-                  showTimestamp={false}
-                />
-              </div>
-            )}
+function Method({ atlas, region, onReading }: { atlas: Atlas; region: string; onReading: (value: boolean) => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const { study, geometry } = atlas;
+  const area = geometry[region];
+  const info = study.eligibility[region];
+  return <>
+    <button type="button" className="topology-method-link" aria-haspopup="dialog" aria-controls="topology-method" onClick={() => {
+      dialog.current?.showModal();
+      if (dialog.current) dialog.current.scrollTop = 0;
+      onReading(true);
+    }}><BookOpen size={16} aria-hidden="true" /> How this shape was derived</button>
+    <dialog id="topology-method" className="topology-method" ref={dialog} aria-labelledby="topology-method-title"
+      onClose={() => onReading(false)} onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
+      <header>
+        <div><p className="eyebrow">Allen Visual Coding / Natural scenes</p>
+          <h2 id="topology-method-title">{region}: from spikes to shape</h2>
+        </div>
+        <button type="button" title="Close explanation" aria-label="Close explanation" onClick={() => dialog.current?.close()}><X size={19} /></button>
+      </header>
+      <div className="topology-method-body">
+        <p>Each dot represents one photograph, not a neuron. Two dots are neighbors when the photographs produced similar patterns of activity in {region}. Their positions are not anatomical locations.</p>
+        <p className="topology-sample-size">{info.mice} of {study.metrics.mice} mice &middot; {info.units} units &middot; {study.metrics.photos} photographs</p>
+        <h3>From spikes to distances</h3>
+        <p>For each photo we counted spikes {study.model.responseWindowMs.join(' to ')} ms after onset and averaged rates over the first {study.metrics.train_repeats} presentations. Each unit contributes one number. Recordings are pooled across mice, not simultaneous.</p>
+        <p>We took the square root of each rate, scaled each varying unit by its standard deviation and measured Euclidean distances between the full response vectors. A distance of 1 is the median across all photo pairs. PCA and UMAP are views of the data, not the source of the links.</p>
+        <h3>How the cloud takes shape</h3>
+        <p>Each photo selects its {area.neighbors} closest responses. We connect a pair if either selected the other. Short random walks on this graph yield eight diffusion coordinates. The first three locate the dots.</p>
+        <p>Of {area.links.length} early links, {area.sharedLinks.length} recur in the last {study.metrics.test_repeats} presentations. The repeated view keeps the original positions and shows only those links. A dot's color records the fraction of its early neighbors that returned.</p>
+        <p>The glass follows the selected links and fills a triangle only when all three links exist. In broad, nearly flat patches of triangles, we smooth the glass toward a local plane to form a thin sheet with rounded edges. This leaves the dots and links in place.</p>
+        <h3>When is a gap a loop?</h3>
+        <p>Nearby branches can merge in this 3D view, so a gap in the glass is not evidence of a persistent loop.</p>
+        <p>Vietoris-Rips is a separate test on the same distances. At threshold ε, pairs at most ε apart connect. Three mutually connected points fill a triangle. A loop (H₁) lives from the distance at which a gap appears until faces close it.</p>
+        <LoopExample />
+        <p>The intervals come from the full distance matrix, not the visible faces. We compared the longest loop in both repeat groups against 999 shuffled controls, then corrected for 28 photo and movie tests. No area passed the dominant-loop criteria. A repeatable neighborhood need not form a ring.</p>
+        <h3>Photo responses by area</h3>
+        <p>ρ compares pairwise distance ranks across repeats. Studio requires both graph repeatability and two successful prediction checks. Other areas are exploratory.</p>
+        <dl className="topology-region-choices">
+          {study.model.regions.map(name => <div key={name} aria-current={name === region ? 'true' : undefined}>
+            <dt>{name}</dt><dd><strong>{study.eligibility[name].enabled ? 'Studio' : 'Exploratory'} &middot; ρ {geometry[name].distanceRho.toFixed(3)}</strong>
+            {geometry[name].sharedLinks.length} / {geometry[name].links.length} links repeated</dd>
+          </div>)}
+        </dl>
+      </div>
+    </dialog>
+  </>;
+}
+
+function Rates({ area, late, scene, onSelect }: {
+  area: ResponseGeometry; late: number[]; scene: number; onSelect: (id: number) => void;
+}) {
+  const series = [area.earlyHz, area.singleHz, late];
+  const maximum = Math.ceil(Math.max(...series.flat()));
+  const minimum = Math.floor(Math.min(...series.flat()));
+  const horizontal = (id: number) => 6 + id * 588 / (late.length - 1);
+  return <figure className="response-rates">
+    <figcaption>Mean firing rate &middot; {minimum} to {maximum} Hz</figcaption>
+    {series.map((rates, index) => <div key={index}>
+      <span>{['First 20 repeats', 'Presentation 21', 'Last 10 repeats'][index]} <strong>{rates[scene].toFixed(2)} Hz</strong></span>
+      <svg viewBox="0 0 600 90" role="img" aria-label={`Response rates, ${['early', 'single', 'late'][index]}`} onClick={event => {
+        const transform = event.currentTarget.getScreenCTM();
+        if (!transform) return;
+        const cursor = new DOMPoint(event.clientX, event.clientY).matrixTransform(transform.inverse());
+        const fraction = (cursor.x - 6) / 588;
+        onSelect(Math.round(Math.min(1, Math.max(0, fraction)) * (rates.length - 1)));
+      }}>
+        <line x1={horizontal(scene)} x2={horizontal(scene)} y1={0} y2={90} stroke="#c85028" />
+        {rates.map((rate, id) => <circle key={id} cx={horizontal(id)} cy={84 - (rate - minimum) / (maximum - minimum || 1) * 78}
+          r={scene === id ? 5 : 2.1} fill={scene === id ? '#c85028' : 'currentColor'}><title>{`#${sceneLabel(id)}: ${rate.toFixed(2)} Hz`}</title></circle>)}
+      </svg>
+    </div>)}
+    <figcaption>Photo ID &middot; 000 to {sceneLabel(late.length - 1)}</figcaption>
+  </figure>;
+}
+
+export default function TopologyPage(props: SelectionProps) {
+  const [atlas, setAtlas] = useState<Atlas | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    loadResponseGeometry(controller.signal).then(loaded => {
+      if (!controller.signal.aborted) setAtlas(loaded);
+    }).catch(() => {
+      if (!controller.signal.aborted) setFailed(true);
+    });
+    return () => controller.abort();
+  }, [attempt]);
+  if (atlas) return <ResponseTopology {...props} atlas={atlas} />;
+  return <div className="studio-status" role="status">
+    {failed ? 'Response geometry unavailable' : 'Loading response geometry'}
+    {failed && <button className="secondary-action" onClick={() => { setFailed(false); setAttempt(attempt + 1); }}><RefreshCw size={16} /> Retry</button>}
+  </div>;
+}
+
+function ResponseTopology({ atlas, selection, onSelection }: SelectionProps & { atlas: Atlas }) {
+  const { study, geometry } = atlas;
+  const region = selection?.region ?? 'VISp';
+  const scene = selection?.scene ?? 2;
+  const area = geometry[region];
+  const info = study.eligibility[region];
+  const [activeStep, setActiveStep] = useState(steps.length - 1);
+  const [projectionMode, setProjectionMode] = useState<ProjectionMode>('pca');
+  const [repeatedOnly, setRepeatedOnly] = useState(false);
+  const [threshold, setThreshold] = useState<number | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [reading, setReading] = useState(false);
+  const stage = steps[activeStep].key;
+  const count = study.observations.length;
+  const epsilon = threshold ?? Number(area.radius.toFixed(3));
+  const layouts = useMemo(() => buildTopologyStepLayouts({ study, geometry: area, region, projectionMode, epsilon, repeatedOnly }),
+    [study, area, region, projectionMode, epsilon, repeatedOnly]);
+  const active = layouts[stage];
+  const activeLinks = active.edges ?? [];
+  const neighbors = activeLinks.filter(edge => edge.a === scene || edge.b === scene).sort((first, second) => first.weight - second.weight);
+  const coordinates = layouts.state.references!.map(id => `#${sceneLabel(id)}: ${responseDistance(area, scene, id).toFixed(2)}`);
+  const liveLoops = area.intervals.filter(([birth, death]) => birth <= epsilon && epsilon < death).length;
+  const description = {
+    signal: `Each mark is the mean activity of ${info.units} recorded units in ${region}, 50 to 200 ms after a photo appeared. Photo IDs are not a timeline.`,
+    state: `Each photo has a ${info.units}-unit response. The axes give its distance to three widely separated responses: ${layouts.state.axes!.join(', ')}.`,
+    projection: projectionMode === 'pca' ? 'PCA shows the three main directions of variation in the early responses, scaled to equal variance.' :
+      'UMAP places similar responses nearby. Distances between separated groups can change in this projection.',
+    vr: 'Edges join responses within the threshold in the full population space. Triangles close gaps. The loop count uses the full complex, not the projection.',
+    topology: `Each dot is a photo response. Two ${region} states sit close together when short walks from them reach similar neighborhoods.`
+  }[stage];
+  const advance = useEffectEvent(() => onSelection({ region, scene: (scene + 1) % count }));
+  useEffect(() => {
+    if (!playing || reading) return;
+    const timer = window.setInterval(advance, 1000 / speed);
+    return () => window.clearInterval(timer);
+  }, [playing, reading, speed]);
+
+  function choose(id: number) {
+    setPlaying(false);
+    onSelection({ region, scene: (id + count) % count });
+  }
+
+  function chooseRegion(next: string) {
+    setPlaying(false);
+    setThreshold(null);
+    onSelection({ region: next, scene });
+  }
+
+  return <section className="topology-page response-topology" aria-label="Regional response topology">
+    <div className="topology-stage">
+      <div className="response-rail">
+        <div className="topology-stage-heading">
+          <p className="eyebrow">Natural scenes / {study.metrics.mice} mice</p>
+          <h1>Topology</h1>
+          <div className="response-area">
+            <select aria-label="Brain region" value={region} onChange={event => chooseRegion(event.target.value)}>
+              {[true, false].map(enabled => <optgroup key={String(enabled)} label={enabled ? 'Studio areas' : 'Exploratory'}>
+                {study.model.regions.filter(name => study.eligibility[name].enabled === enabled).map(name => <option key={name}>{name}</option>)}
+              </optgroup>)}
+            </select>
+            <div><strong data-exploratory={!info.enabled}>{info.enabled ? graphAreas[region] : 'Exploratory'}</strong><small>{info.mice} mice / {info.units} units</small></div>
+          </div>
+          <p aria-live="polite">{description}</p>
+          <Method atlas={atlas} region={region} onReading={setReading} />
+        </div>
+        <aside className="response-data" aria-label="Regional evidence">
+          <div><span>Distance agreement ρ</span><strong>{area.distanceRho.toFixed(3)}</strong></div>
+          <div><span>Repeated links</span><strong>{area.sharedLinks.length} / {area.links.length}</strong></div>
+          <div><span>Dominant loop</span><strong>{area.dominantLoop ? 'Candidate' : 'Not confirmed'}</strong></div>
+          <div><span>Adjusted H₁ q</span><strong>{area.loopQ.toFixed(3)}</strong></div>
+          <a href={info.enabled ? '#studio' : '#encoding'} onClick={() => choose(scene)}>
+            {info.enabled ? 'Open in Studio' : 'View firing rates'} <ArrowUpRight size={16} aria-hidden="true" />
+          </a>
+        </aside>
+      </div>
+
+      <div className="response-view">
+        <div className="response-view-header">
+          <h2>{steps[activeStep].title}</h2>
+          {stage === 'topology' && <div className="response-switch" role="group" aria-label="Graph links">
+            <button aria-pressed={!repeatedOnly} onClick={() => setRepeatedOnly(false)}>All links</button>
+            <button aria-pressed={repeatedOnly} onClick={() => setRepeatedOnly(true)}>Repeated</button>
+          </div>}
+          {(stage === 'projection' || stage === 'vr') && <div className="response-switch" role="group" aria-label="Projection mode">
+            {(['pca', 'umap'] as const).map(mode => <button key={mode} aria-pressed={projectionMode === mode}
+              onClick={() => setProjectionMode(mode)}>{mode.toUpperCase()}</button>)}
+          </div>}
+        </div>
+        <div className="response-field">
+          {stage === 'signal' ? <Rates area={area} scene={scene} late={study.observations.map(row => row.measuredHz[region])} onSelect={choose} /> :
+            <TopologyMorphScene layouts={layouts} activeStep={stage} currentFrame={scene} color="#106d74" onSelect={choose} paused={reading} />}
+        </div>
+        <div className="response-detail" aria-label="View measurements">
+          {stage === 'topology' && <>
+            <span>{count} states / {activeLinks.length} links</span>
+            <span className="response-key">Repeated neighbors <i /> 0 to 100%</span>
+          </>}
+          {stage === 'vr' && <>
+            <label>ε {epsilon.toFixed(3)} <input type="range" aria-label="Response distance threshold"
+              min={Math.floor(Math.min(...area.distances) * 1000 - 1) / 1000} max={Math.ceil(Math.max(...area.distances) * 1000) / 1000}
+              step="0.001" value={epsilon} onChange={event => setThreshold(event.target.valueAsNumber)} /></label>
+            <span>{activeLinks.length} edges / {active.triangles?.length} faces shown{active.triangles?.length === TRIANGLE_CAP ? ' (cap)' : ''} / {liveLoops} live H₁</span>
+          </>}
+          {stage === 'state' && <span>Distances &middot; {coordinates.join(' / ')}</span>}
+          {stage === 'projection' && <span>{projectionMode.toUpperCase()} / {count} photos / {info.units} units</span>}
+          {stage === 'signal' && <span>Regional means / {count} photos</span>}
+        </div>
+        <div className="response-selection">
+          <div className="response-controls">
+            <button title="Previous photo" aria-label="Previous photo" onClick={() => choose(scene - 1)}><ChevronLeft /></button>
+            <strong>#{sceneLabel(scene)}</strong>
+            <button title="Next photo" aria-label="Next photo" onClick={() => choose(scene + 1)}><ChevronRight /></button>
+          </div>
+          <input aria-label="Photo ID" type="range" min={0} max={count - 1} value={scene} onChange={event => choose(event.target.valueAsNumber)} />
+          <div className="response-controls">
+            <button title={playing ? 'Pause photos' : 'Play photos'} aria-label={playing ? 'Pause photos' : 'Play photos'} onClick={() => setPlaying(!playing)}>
+              {playing ? <Pause /> : <Play />}
+            </button>
+            <select aria-label="Photos per second" value={speed} onChange={event => setSpeed(Number(event.target.value))}>
+              {[.5, 1, 2, 4].map(rate => <option key={rate} value={rate}>{rate}x</option>)}
+            </select>
           </div>
         </div>
-
-        <TopologyStepAxis
-          steps={steps}
-          activeStep={activeStep}
-          isTransitioning={isTransitioning}
-          onStepChange={navigateToStep}
-        />
-
-        <div className="topology-left-rail">
-          <aside className="tool-panel topology-playback-panel" aria-label="Topology playback controls">
-            <div className="panel-title">
-              <span>Playback controls</span>
-            </div>
-            <label className="field-label">
-              Region
-              <select
-                value={region}
-                onChange={(event) => {
-                  setRegion(event.target.value);
-                  updatePlaybackFrame(0);
-                }}
-              >
-                {data.topology.map((item) => (
-                  <option key={item.region} value={item.region}>
-                    {item.region}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <div className="playback-row">
-              <button className="primary-action playback-button" onClick={() => setIsPlaying((playing) => !playing)} disabled={!canPlay}>
-                <span>{isPlaying ? 'Pause' : 'Play'}</span>
-              </button>
-              <span className="timestamp-display">t={currentTime.toFixed(2)}s {timestampSource}</span>
-            </div>
-
-            <div className="frame-display">Frame {currentFrame + 1} / {totalFrames}</div>
-
-            <label className="field-label">
-              Frame
-              <input
-                type="range"
-                min="0"
-                max={totalFrames - 1}
-                step="1"
-                value={currentFrame}
-                onChange={(event) => {
-                  const nextFrame = Number(event.target.value);
-                  updatePlaybackFrame(nextFrame);
-                }}
-              />
-            </label>
-
-            <label className="field-label">
-              Speed: {speed.toFixed(2)}x
-              <input type="range" min="0.25" max="3" step="0.25" value={speed} onChange={(event) => setSpeed(Number(event.target.value))} />
-            </label>
-
-            <label className="field-label">
-              Epsilon: {epsilon.toFixed(2)}
-              <input type="range" min="0.05" max="1" step="0.01" value={epsilon} onChange={(event) => setEpsilon(Number(event.target.value))} />
-            </label>
-
-            {isProjectionStep && (
-              <div className="topology-projection-mode active">
-                <span>Projection</span>
-                <div className="topology-projection-toggle" role="group" aria-label="Projection mode">
-                  {(['pca', 'umap'] as ProjectionMode[]).map((mode) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      className={projectionMode === mode ? 'active' : ''}
-                      onClick={() => setProjectionMode(mode)}
-                      aria-pressed={projectionMode === mode}
-                    >
-                      {mode.toUpperCase()}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-          </aside>
-        </div>
-
-        {isTopologyStep && (
-          <aside className="topology-color-index" aria-label="Topology coordinate color index">
-            <span>Coordinate color index</span>
-            <div className="topology-color-index-bar" aria-hidden="true" />
-            <div className="topology-color-index-ticks" aria-hidden="true">
-              <span>0.00</span>
-              <span>0.25</span>
-              <span>0.50</span>
-              <span>0.75</span>
-              <span>1.00</span>
-            </div>
-          </aside>
-        )}
-
+        {stage === 'topology' && <div className="response-neighbors" aria-label="Nearest linked responses">
+          <span>{neighbors.length ? 'Nearest links' : 'No repeated links'}</span>
+          {neighbors.slice(0, 5).map(edge => {
+            const other = edge.a === scene ? edge.b : edge.a;
+            return <button key={other} onClick={() => choose(other)} title={`Distance ${edge.weight.toFixed(3)}${edge.repeated ? ', repeated' : ''}`}>#{sceneLabel(other)}</button>;
+          })}
+        </div>}
       </div>
-    </section>
-  );
+      <TopologyStepAxis steps={steps} activeStep={activeStep} isTransitioning={false} onStepChange={setActiveStep} />
+    </div>
+  </section>;
 }

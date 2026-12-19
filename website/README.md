@@ -13,11 +13,14 @@ The dev server prints a local URL, usually `http://127.0.0.1:5173/`.
 
 ## Natural scenes and Studio
 
-Open `#encoding`, `#decoding` or `#studio` relative to the site root. The first two tabs share a 31-mouse study of 118 photographs, 4,700 units and 14 regions. The earlier single-session notebooks, 16D coordinates and procedural browser demos are separate historical work, not the source of these outputs.
+Open `#topology`, `#encoding`, `#decoding` or `#studio` relative to the site root. These tabs share a 31-mouse study of 118 photographs, 4,700 units and 14 regions. The earlier single-session notebooks, 16D coordinates and procedural browser demos are separate historical work, not the source of these outputs.
 
+- **Topology** shows all 14 measured photo graphs, eight of them exploratory. One point is one photo, not a timestamp. The state-space axes are distances to a farthest pair of responses and a third response far from both. The PCA and seeded UMAP projections are for display. Vietoris-Rips uses the original median-scaled distances, not projected XYZ. At most 160 faces are drawn; open H1 counts use all Ripser intervals. The final graph is the symmetric union of five-nearest-neighbor links. Positions use the first three diffusion modes. The repeated filter intersects early and late links without moving points. No region passed the dominant-loop test.
 - **Encoding** compares measured and image-disjoint predicted rates in Hz. The 42 named PC values are from the last ten repeats unless explicitly labeled as predicted, adjusted or training anchors. Six areas have response graphs. The remaining eight show measured vs. predicted pairs, not unvalidated graph controls.
 - **Decoding** separates held-out luminance from known-gallery matching and from synthetic previews. The six-area top-1 score (104/118) is pooled identification, not reconstruction accuracy. Held-out pixel MSE improved 4.87% over the training mean. The ranking refers to gallery IDs, never the original images.
-- **Studio** offers VISp, VISam, VISrl, VISl, VISpm and VISal. Each has a different measured graph, 118 precomputed states, weighted routes, touch/rotation, comparison and PNG downloads. All use base #002, seed 44, 32 steps and one edited area. The glass surface is a visual envelope, not anatomy. Selection uses graph IDs, not display XYZ. Between vertices the nearest saved endpoint is labeled explicitly. VISp alone has a 12-frame 256px film and optional live confirmation. These are synthetic images, not original photographs.
+- **Studio** offers VISp, VISam, VISrl, VISl, VISpm and VISal. The left column remembers the last selection in each area until page reload. **Point** selects one of 118 states. **Path** connects two chosen states by minimum total response distance. **Draw** samples a stroke on the projected cloud and joins the visited states in order using the same weighted graph. Neither route is a recorded time sequence. Synthetic images still use base #002, seed 44, 32 steps and one edited region, regardless of the path start. VISp alone has a fixed 12-frame example film and optional live confirmation.
+
+The Studio heatmap looks up the photo ID, not an inverse of the displayed 3D coordinates. It shows the first 20 valid presentations used to build the graph. Each column averages 20 units from one mouse; rows are the 50-100, 100-150 and 150-200 ms windows after photo onset. The rate difference is relative to #002 in Point or to the selected start in Path and Draw. Between nodes the nearest measured photo is labeled explicitly, even when a synthetic image is rendered at an interpolated position. These rates are not voltage traces, precise spike times or simultaneous recordings across mice.
 
 The public site does not accept photos or camera frames. Personal predictions in development live only in the active study component, never in a URL or persistent browser storage. Leaving the two study tabs discards the private prediction.
 
@@ -31,7 +34,7 @@ For the optional visitor preview, forward `127.0.0.1:8010` on this PC to the Jet
 npm run dev:jetson
 ```
 
-This mode also enables the private photo workflow when the PC service is available. Only the two visitor paths are proxied to the Jetson. Check the `#studio` model status, pick a VISp target and move between stops on the path. **Render position** requests one synthetic image only when confirmed. Comparison uses the reference returned by that same renderer. CPU tiles and live CUDA frames can differ. Changing the selection invalidates any pending result.
+This mode also enables the private photo workflow when the PC service is available. Only the two visitor paths are proxied to the Jetson. Check the `#studio` model status, create a VISp path with Path or Draw and move between stops. **Render position** requests one synthetic image only when confirmed. Comparison uses the reference returned by that same renderer. CPU tiles and live CUDA frames can differ. Changing the selection invalidates any pending result.
 
 ### Public build and assets
 
@@ -39,7 +42,13 @@ Local builds and forks are static by default. The official Pages main-branch wor
 
 To refresh the public data from a matching `visp-visitor-v1.zip`, replace only `manifest.json`, `previews.png`, `images/` and `path_256.webp` under `public/visp-visitor-v1/`. The website renders its own native scene and controls; the standalone HTML and compiled application from the ZIP are not needed. Keep the calibration, seed and graph version together. Do not copy the private Jetson kit.
 
-From the sibling analysis checkout, run `python -m scripts.export_photo_research --site-public-dir ../Topology-of-Mind/website/public` and repeat with `--studio` for the five additional atlases. Only the aggregate manifest, 118 held-out grayscale estimates and five region-specific manifest/sprite pairs belong under `public/photo-response-v1/`.
+From the sibling analysis checkout, run `python -m scripts.export_photo_research --site-public-dir ../Topology-of-Mind/website/public`, then repeat with `--geometry` for Topology, `--signals` for pooled Studio measurements and `--studio` for the five additional atlases. The public folder `public/photo-response-v1/` contains the aggregate manifest, `geometry.json`, six `signals/<area>.json` summaries, 118 held-out grayscale estimates and five regional manifest/sprite pairs. Geometry uses SciPy condensed distance ordering; link IDs index that vector. Invalid measurements are unavailable, never replaced with simulated values.
+
+The glass is a display layer over the measured neighbor graph in three diffusion coordinates. Topology's repeated view intersects the early and late links before meshing. Only triples with all three links form faces; isolated states remain dots. We estimate a local plane from the covariance of each dot and the neighbors that share triangles with it. Broad, nearly planar neighborhoods contribute bounded offsets perpendicular to that plane. We average overlapping estimates on a copy of the vertices, leaving the measured graph, routes and model inputs unchanged.
+
+Three.js Marching Cubes extracts a continuous surface from the triangle interiors and rounded spans along links. Nearly flat patches form thinner sheets, while branch thickness depends on local connectivity and response distance. The droplet control hides the glass and Studio's slider adjusts its thickness. Nearby branches can merge, so the glass represents neither anatomy nor a topology-preserving embedding. Vietoris-Rips intervals are computed separately on the original response distances.
+
+The Studio area list uses one transparent WebP strip, not six live scenes. Each tile is the corresponding glass surface at the default orientation and thickness without the point overlay. Full graph data loads on the first visit to each area. After changing the regional data, area order or glass renderer, run `npm run build`, `npm run render:drops`, then `npm run build` again. The middle command uses Playwright to capture the built site locally and update `img/studio-drops.webp`; it is not required for normal builds.
 
 ### Browser checks
 
@@ -52,7 +61,7 @@ These tests use the static production build under `/Topology-of-Mind/` and a sep
 
 ## Static Deployment
 
-The build uses relative asset paths for a domain root or GitHub Pages subpath. Keep the existing Dataset and Topology exports intact. Only `dist/` is deployed; all Vite environment variables are public.
+The build uses relative asset paths for a domain root or GitHub Pages subpath. Keep the Dataset and archived single-session exports intact. Only `dist/` is deployed; all Vite environment variables are public.
 
 ## Export Project Data
 

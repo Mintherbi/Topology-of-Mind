@@ -8,16 +8,19 @@
     "dev:jetson": "vite --host 127.0.0.1 --mode jetson",
     "build": "tsc && vite build",
     "preview": "vite preview --host 127.0.0.1",
+    "render:drops": "node scripts/render-studio-drops.mjs",
     "test:studio": "playwright test tests/studio.spec.mjs --workers=1"
   },
   "dependencies": {
+    "@dagrejs/graphlib": "4.1.0",
     "@vitejs/plugin-react": "latest",
     "lucide-react": "0.544.0",
-    "three": "latest",
-    "vite": "latest",
-    "typescript": "latest",
+    "ml-matrix": "6.15.1",
     "react": "latest",
-    "react-dom": "latest"
+    "react-dom": "latest",
+    "three": "latest",
+    "typescript": "latest",
+    "vite": "latest"
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",

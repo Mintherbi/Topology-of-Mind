@@ -53,10 +53,107 @@
   display: block;
   max-width: 430px;
   margin: 0;
-  color: rgba(47, 62, 70, 0.72);
+  color: #394f59;
   font-size: 0.82rem;
   line-height: 1.52;
 }
+
+.topology-method-link {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid currentColor;
+  background: transparent;
+  color: #13685e;
+  font-size: .84rem;
+  font-weight: 650;
+  pointer-events: auto;
+}
+
+.topology-method-link:hover { color: var(--ink); }
+.topology-vr-counts { color: #13685e; font-size: .72rem; font-variant-numeric: tabular-nums; }
+.topology-method {
+  width: min(620px, calc(100% - 28px));
+  max-width: none;
+  max-height: min(86dvh, 850px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper-warm);
+  color: #29414b;
+  box-shadow: var(--shadow);
+  overscroll-behavior: contain;
+  pointer-events: auto;
+}
+
+.topology-method::backdrop { background: #172d3773; backdrop-filter: blur(5px); }
+.topology-method header {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 20px 5%;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper-warm);
+}
+
+.topology-method header button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface-cool);
+  color: var(--accent-strong);
+}
+
+.topology-method header button:hover { background: var(--line); }
+.topology-method .eyebrow { margin: 0 0 4px; font-size: .69rem; color: #13685e; letter-spacing: 0; }
+.topology-method h2 { margin: 0; font-size: 1.86rem; line-height: 1.08; letter-spacing: 0; }
+.topology-method h3 { margin: 24px 0 6px; font-size: 1rem; line-height: 1.3; color: var(--ink); letter-spacing: 0; }
+.topology-method-body { padding: 20px 5% 28px; font-size: .94rem; line-height: 1.56; }
+.topology-method-body p { margin: 0; }
+.topology-method-body p + p { margin-top: 10px; }
+.topology-method-body .topology-sample-size { font-size: .8rem; color: #13685e; font-variant-numeric: tabular-nums; }
+.topology-region-choices { margin: 0; border-top: 1px solid var(--line); }
+.topology-region-choices > div {
+  display: grid;
+  grid-template-columns: 32% 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: .83rem;
+}
+.topology-region-choices > div[aria-current] { color: #105c54; background: #e0f1eb; }
+.topology-region-choices dt { font-weight: 650; }
+.topology-region-choices dd { margin: 0; }
+.topology-region-choices strong { display: block; }
+.topology-loop-example { margin: 18px 0 0; }
+.topology-loop-stages {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 14px 0;
+  border-block: 1px solid var(--line);
+  background: var(--surface-cool);
+  text-align: center;
+  font-size: .8rem;
+}
+
+.topology-loop-stages svg { display: block; width: 72px; max-width: 100%; margin: 0 auto 6px; color: #166c66; }
+.topology-loop-stages span { display: block; font-family: Georgia, serif; font-size: .94rem; }
+.topology-loop-example figcaption { margin-top: 8px; font-size: .79rem; line-height: 1.45; color: #4b616b; }
 
 .topology-playback-panel {
   position: static;
@@ -293,17 +390,19 @@
 }
 
 @media (min-width: 861px) {
-  .topology-stage > .topology-stage-heading {
+  .topology-stage > .section-heading.tab-stage-heading.topology-stage-heading {
     position: absolute;
     top: var(--analysis-title-top);
     left: var(--analysis-page-inset);
     z-index: 8;
     width: min(430px, calc(100vw - 40px));
     margin: 0 !important;
+    padding-top: 0 !important;
+    row-gap: 3px;
   }
 
   .topology-stage .topology-stage-heading > p:not(.eyebrow) {
-    min-height: 100px;
+    min-height: 80px;
   }
 
   .topology-left-rail {
@@ -542,4 +641,206 @@
   .topology-left-rail::before {
     content: none;
   }
+
+  .topology-method-link { min-height: 42px; }
+  .topology-method h2 { font-size: 1.45rem; }
+  .topology-method-body { font-size: .89rem; }
+  .topology-loop-stages { font-size: .72rem; }
+  .topology-loop-stages strong { display: block; min-height: 2.8em; line-height: 1.35; }
+}
+
+.app-shell.app-tab-topology, .app-shell.app-tab-topology .app-main,
+.app-main > .response-topology {
+  position: static;
+  height: auto;
+  min-height: 100dvh;
+  max-height: none;
+  overflow: visible;
+  overscroll-behavior: auto;
+}
+
+.response-topology .topology-stage {
+  --graph-ink: #143b44;
+  --graph-teal: #006e66;
+  --graph-muted: #46636a;
+  --graph-line: #24495133;
+  --graph-accent: #bf4724;
+  display: grid;
+  grid-template-columns: minmax(270px, 26%) minmax(0, 1fr);
+  grid-template-rows: minmax(480px, 1fr) auto;
+  gap: 16px 5%;
+  width: 100%;
+  height: auto;
+  max-height: none;
+  min-height: 100dvh;
+  padding: calc(var(--topbar-height) + 24px) max(4%, var(--analysis-page-inset)) 18px;
+  background:
+    linear-gradient(90deg, #38767a0a 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(180deg, #38767a0a 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(115deg, #e4f2f0, var(--paper-warm) 55%, #edf1f6);
+  color: var(--graph-ink);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+.response-topology .topology-stage::after { content: none; }
+.response-topology :is(button, a, select, input):focus-visible { outline: 3px solid var(--graph-teal); outline-offset: 2px; }
+.response-topology :is(button, select, input) { cursor: pointer; letter-spacing: 0; }
+.response-topology button:disabled { cursor: default; opacity: .45; }
+.response-topology select { min-height: 38px; padding: 0 4px; border: 0; border-bottom: 1px solid var(--graph-line); background: transparent; color: inherit; font: inherit; border-radius: 0; }
+.response-topology input[type="range"] { width: 100%; height: 28px; min-width: 0; margin: 0; accent-color: var(--graph-teal); }
+.response-rail { display: flex; flex-direction: column; justify-content: space-between; gap: 20px; min-width: 0; padding-top: 8px; }
+.response-topology .topology-stage .topology-stage-heading {
+  position: static;
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  pointer-events: auto;
+}
+.response-topology .topology-stage-heading .eyebrow { margin: 0 0 6px; color: var(--graph-teal); letter-spacing: 0; }
+.response-topology .topology-stage-heading h1 { margin: 0 0 22px; font-size: 3.3rem; color: inherit; letter-spacing: 0; }
+.response-topology .topology-stage .topology-stage-heading > p:not(.eyebrow) {
+  font-size: .93rem;
+  line-height: 1.5;
+  min-height: 0;
+  color: var(--graph-muted);
+  margin: 14px 0 6px;
+}
+.response-area { display: flex; align-items: center; gap: 14px; padding-top: 14px; border-top: 1px solid var(--graph-line); }
+.response-area select { width: 100px; flex: none; font-size: 1.34rem; font-weight: 650; color: var(--graph-teal); }
+.response-area strong, .response-area small { display: block; font-size: .85rem; line-height: 1.34; }
+.response-area small { margin-top: 3px; font-size: .76rem; font-weight: 550; color: var(--graph-muted); }
+.response-data { border-block-start: 1px solid var(--graph-line); }
+.response-data > div, .response-view-header, .response-detail, .response-selection, .response-rates span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.response-data > div { min-height: 37px; border-bottom: 1px solid var(--graph-line); color: var(--graph-muted); font-size: .85rem; }
+.response-data strong { color: var(--graph-ink); font-weight: 650; }
+.response-data a { display: inline-flex; align-items: center; gap: 10px; min-height: 42px; margin-top: 6px; font-weight: 650; font-size: .87rem; color: var(--graph-teal); text-decoration: none; }
+.response-data a:hover { text-decoration: underline; }
+.response-view {
+  display: grid;
+  grid-template-rows: 46px minmax(300px, 1fr) 44px 48px 36px;
+  min-width: 0;
+  min-height: 0;
+}
+.response-view-header h2 { font-size: 1.78rem; line-height: 1.24; letter-spacing: 0; color: inherit; margin: 0; }
+.response-switch { display: flex; border-bottom: 1px solid var(--graph-line); }
+.response-switch button, .response-controls button, .response-neighbors button {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+}
+.response-switch button { min-width: 84px; height: 40px; font-size: .84rem; font-weight: 600; border-bottom: 2px solid transparent; border-radius: 0; }
+.response-switch button[aria-pressed="true"] { border-color: currentColor; color: var(--graph-teal); background: #ffffff96; }
+.response-field { position: relative; min-width: 0; min-height: 0; background: radial-gradient(#3468602b .8px, transparent 1px) center / 16px 16px; }
+.response-field .topology-morph-scene { position: absolute; inset: 0 44px 0 0; width: auto; height: auto; min-height: 0; touch-action: none; }
+.response-field canvas { cursor: grab; touch-action: none; }
+.response-field canvas:active { cursor: grabbing; }
+.response-controls { display: flex; align-items: center; gap: 4px; flex: none; }
+.response-controls button { width: 38px; height: 38px; border-radius: 50%; }
+.response-controls button svg { width: 18px; height: 18px; stroke-width: 1.8; }
+.response-controls button:hover:enabled, .response-switch button:hover, .response-neighbors button:hover { background: white; }
+.response-controls button[aria-pressed="true"] { color: white; background: var(--graph-ink); }
+.response-controls button[aria-pressed="true"]:hover { background: var(--graph-teal); }
+.response-view-tools { position: absolute; right: 0; top: 50%; transform: translateY(-50%); flex-direction: column; }
+.response-view-tools button { border: 1px solid var(--graph-line); background: #ffffffb3; }
+.response-detail, .response-neighbors { font-size: .8rem; color: var(--graph-muted); font-weight: 580; }
+.response-detail { border-bottom: 1px solid var(--graph-line); }
+.response-detail label { display: flex; gap: 12px; align-items: center; flex: 1; max-width: 400px; white-space: nowrap; }
+.response-key { display: inline-flex; align-items: center; gap: 7px; }
+.response-key i { width: 80px; height: 6px; background: linear-gradient(90deg, #29465a, #4f7f9d, #5f7c68, #c2a15f, #9a5f55); }
+.response-selection strong { min-width: 46px; font-weight: 650; text-align: center; color: var(--graph-accent); }
+.response-selection select { width: 62px; font-size: .84rem; font-weight: 600; }
+.response-neighbors { display: flex; align-items: center; gap: 8px; }
+.response-neighbors button { min-height: 34px; min-width: 50px; color: var(--graph-teal); font-weight: 650; }
+.response-rates { display: grid; height: 100%; align-content: center; gap: 6px; margin: 0 auto; width: min(100%, 740px); color: var(--graph-teal); }
+.response-rates figcaption, .response-rates span { font-size: .8rem; font-weight: 600; color: var(--graph-muted); }
+.response-rates span { padding-top: 5px; border-top: 1px solid var(--graph-line); }
+.response-rates strong { color: var(--graph-accent); }
+.response-rates svg { display: block; width: 100%; height: clamp(42px, 9dvh, 105px); cursor: crosshair; }
+.response-topology .topology-step-axis { position: relative; grid-column: 1 / -1; inset: auto; width: 100%; max-width: none; transform: none; margin: 0; }
+.response-topology .topology-axis-label { font-size: .72rem; }
+.response-topology .topology-notation :is(dt, dd) { font-size: .68rem; }
+
+@media (max-width: 1060px) {
+  .response-topology .topology-stage { column-gap: 3%; padding-inline: 3%; }
+  .response-topology .topology-stage-heading h1 { font-size: 2.9rem; }
+  .response-topology .topology-stage .topology-stage-heading > p:not(.eyebrow) { font-size: .87rem; }
+  .response-detail { font-size: .74rem; }
+  .response-key i { width: 52px; }
+}
+
+@media (max-width: 860px) {
+  .response-topology .topology-stage { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; gap: 12px; padding: calc(var(--topbar-height) + 12px) 5% 24px; }
+  .response-rail { display: contents; }
+  .response-topology .topology-stage .topology-stage-heading { grid-row: 1; grid-template-columns: auto 1fr; order: 0; column-gap: 12px; }
+  .response-topology .topology-stage-heading h1 { margin-bottom: 0; font-size: 2.35rem; }
+  .response-topology .topology-stage-heading .eyebrow { grid-column: 1 / -1; }
+  .response-topology .topology-stage .topology-stage-heading > p:not(.eyebrow) { grid-column: 1 / -1; margin: 8px 0 0; line-height: 1.35; }
+  .response-topology .topology-method-link { grid-column: 1 / -1; justify-self: start; min-height: 36px; font-size: .8rem; }
+  .response-area { padding: 0; justify-content: flex-end; gap: 9px; border: 0; }
+  .response-area select { width: 86px; font-size: 1.05rem; }
+  .response-area strong { font-size: .76rem; }
+  .response-area small { font-size: .7rem; }
+  .response-topology .topology-step-axis { grid-row: 2; order: 0; display: block; padding: 0; }
+  .response-topology .topology-space-flow { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
+  .response-topology .topology-space-segment, .response-topology .topology-space-segment:last-child { display: block; min-width: 0; }
+  .response-topology .topology-axis-step { display: grid; grid-template-columns: 1fr; grid-template-rows: 20px 28px; gap: 2px; justify-items: center; padding: 1px; border-left: 0; border-bottom: 2px solid transparent; }
+  .response-topology .topology-axis-step.active { background: #ffffff9c; color: var(--graph-teal); border-bottom-color: currentColor; }
+  .response-topology .topology-axis-label { font-size: .64rem; text-align: center; align-self: start; overflow-wrap: normal; }
+  .response-topology .topology-space-symbol { font-size: 1rem; }
+  .response-topology .topology-space-mapping, .response-topology .topology-notation { display: none; }
+  .response-view { grid-row: 3; grid-template-rows: 44px minmax(clamp(275px, 39dvh, 430px), 1fr) auto 46px auto; }
+  .response-data { grid-row: 4; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; }
+  .response-data > div { font-size: .79rem; }
+  .response-view-header h2 { font-size: 1.5rem; }
+  .response-detail { min-height: 40px; flex-wrap: wrap; gap: 1px 12px; padding: 5px 0; }
+  .response-detail label { min-width: min(100%, 245px); max-width: none; }
+  .response-key { gap: 5px; }
+  .response-neighbors { gap: 4px; flex-wrap: wrap; }
+  .response-neighbors button { min-width: 44px; }
+  .response-switch button { font-size: .78rem; min-width: 72px; }
+}
+
+@media (max-width: 540px) {
+  .response-topology .topology-stage { padding-inline: 4%; gap: 10px; }
+  .response-topology .topology-stage-heading h1 { font-size: 2rem; }
+  .response-area { align-self: center; }
+  .response-area strong { display: none; }
+  .response-area strong[data-exploratory="true"] { display: block; color: var(--graph-accent); font-size: .7rem; }
+  .response-area strong[data-exploratory="true"] + small { max-width: none; font-size: .65rem; }
+  .response-area small { max-width: 66px; margin: 0; }
+  .response-area select { min-height: 35px; width: 80px; padding: 0; }
+  .response-data { display: block; }
+  .response-detail, .response-neighbors { font-size: .72rem; }
+  .response-controls button { width: 34px; height: 34px; }
+  .response-controls { gap: 1px; }
+  .response-controls strong { font-size: .9rem; min-width: 39px; }
+  .response-field .topology-morph-scene { right: 36px; }
+  .response-view-tools { gap: 5px; }
+  .response-key i { width: 40px; }
+  .response-selection { gap: 5px; }
+  .response-selection select { width: 54px; padding: 0; font-size: .78rem; }
+  .response-view-header { gap: 5px; }
+  .response-view-header h2 { font-size: 1.22rem; }
+  .response-rates svg { height: 48px; }
+  .response-rates span, .response-rates figcaption { font-size: .74rem; }
+}
+
+@media (max-width: 370px) {
+  .response-topology .topology-stage-heading h1 { font-size: 1.8rem; }
+  .response-topology .topology-axis-label { font-size: .59rem; }
+  .response-topology .topology-stage .topology-stage-heading { column-gap: 6px; }
+  .response-switch button { min-width: 66px; font-size: .74rem; }
+  .response-neighbors button { min-width: 36px; }
+  .response-view-header h2 { font-size: 1.09rem; }
 }
